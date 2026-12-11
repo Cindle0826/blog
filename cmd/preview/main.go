@@ -15,7 +15,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -53,11 +52,8 @@ func main() {
 	mux.HandleFunc("GET /about", page(r, "about", func() any { return fixtureAbout(site) }))
 	mux.HandleFunc("GET /search", page(r, "search", func() any { return fixtureSearch(site) }))
 
-	// 字型方案並排比較頁，只有預覽伺服器有
-	mux.HandleFunc("GET /fonts", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(fontsPage))
-	})
+	// 改版方向並排比較頁，只有預覽伺服器有
+	registerDirections(mux, site)
 
 	mux.HandleFunc("GET /posts/{slug}", func(w http.ResponseWriter, req *http.Request) {
 		render(w, r, http.StatusOK, "post", fixturePost(site, req.PathValue("slug")))
@@ -74,7 +70,7 @@ func main() {
 
 	addr := ":" + envOr("PORT", "8080")
 	log.Printf("預覽伺服器啟動 → http://localhost%s", addr)
-	log.Printf("字型方案並排比較 → http://localhost%s/fonts", addr)
+	log.Printf("時間線原型 → http://localhost%s/directions", addr)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
 	}
@@ -87,26 +83,12 @@ func page(r *view.Renderer, name string, build func() any) http.HandlerFunc {
 	}
 }
 
-// render 渲染後注入預覽工具列。
-//
-// 用攔截 ResponseWriter 的方式注入，而不是把工具列寫進模板——
-// 這樣正式站的模板保持乾淨，不會有任何只在開發時才需要的東西。
+// render 渲染模板；失敗時回 500 並把錯誤印出來，預覽時才看得到哪裡壞了。
 func render(w http.ResponseWriter, r *view.Renderer, status int, name string, data any) {
-	rec := &recorder{header: make(http.Header)}
-	if err := r.Render(rec, status, name, data); err != nil {
+	if err := r.Render(w, status, name, data); err != nil {
 		log.Printf("渲染 %s 失敗: %v", name, err)
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
-		return
 	}
-
-	html := strings.Replace(rec.body.String(), "</body>", devToolbar+"</body>", 1)
-
-	for k, v := range rec.header {
-		w.Header()[k] = v
-	}
-	w.Header().Set("Content-Length", fmt.Sprint(len(html)))
-	w.WriteHeader(rec.status)
-	_, _ = w.Write([]byte(html))
 }
 
 func envOr(k, def string) string {

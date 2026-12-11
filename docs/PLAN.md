@@ -1,6 +1,6 @@
 # 開發計畫
 
-最後更新：2026-10-20
+最後更新：2026-12-11
 
 ## 決策紀錄
 
@@ -10,7 +10,7 @@
 | 後台 | 獨立的 Vite + React + TypeScript SPA，掛在 `/admin` |
 | 網域 | `cindle.dev`（DNS 查詢未被註冊）。等其餘項目確認後再購買 |
 | 語言 | 中英混排，`lang="zh-Hant"` |
-| 字型 | **方案 A** — 標題 JetBrains Mono ／ 內文 Inter ／ 中文思源黑體（2026-09-22 確認） |
+| 字型 | **Newsreader＋霞鶩文楷（標題）／ Hanken Grotesk＋思源黑體（內文）／ IBM Plex Mono（程式碼）**，由 taste-skill 發牌（2026-12-10）；取代 2026-09-22 的方案 A |
 | Blog vs 知識庫 | 同一個 collection，用 `kind` 欄位區分；標籤共用 |
 | 留言 | 暫不做，全部完成後再評估 giscus |
 | 優先序 | SEO > 成本 0 元 > 技術棧偏好 |
@@ -150,6 +150,27 @@
 
 ## Phase 3 — 接合　`一起`
 
+      **2026-12-10 改版方向取代 2026-10-25 的 E／米色**（見 [`DESIGN-SKILLS-EVAL.md`](DESIGN-SKILLS-EVAL.md) 最後一節）：
+      整站採「**時間線主題**」（預覽 `/directions/t`，四頁：首頁、列表 `/t/posts`、文章 `/t/post`、標籤 `/t/tags`）。
+      一條細線貫穿全站，日期寫在線外，實心方點＝文章、空心點＝筆記、間距＝相隔天數，最新一則與「現在」用玫瑰色，標題用黃色螢光筆。
+      **不用照片、不用插畫**（使用者說老照片像戰爭、手畫植物不好看）；首頁右側是純文字側欄，動畫只有載入時的細線、節點與螢光筆。
+      色票與字體由 taste-skill 2.5.1 發牌：**plaster-rose**（`#f6f0eb` / `#ebe0d9` / `#2c2325` / `#9a3c4c`）＋ **Newsreader**／Hanken Grotesk，
+      中文用霞鶩文楷（標題）與思源黑體（內文）；螢光筆黃 `#f6e6a2` 是保留的使用者偏好，不在發牌內。
+      **進度（2026-12-10）**：①**首頁、列表、文章三頁已搬進正式模板**（`web/templates`、`web/static/css/main.css`、`web/static/js/app.js`），
+      標籤頁先用「標籤名稱＋數量」的簡單清單，關於、搜尋、404 一併換了皮；**同時做了深色版**（從同一組色票往暗處推，原型沒有）。
+      view 層新增 `PostSummary.Kind`（`post`／`note`）、`BuildTimeline`（把文章與筆記依日期合併，算好相對時間、月份分隔、間距）、
+      `ListVM.Mixed()`，並有測試（`internal/view/timeline_test.go`、`render_test.go`）。
+      **後端接公開頁面 handler（2A.5）時要做的事**：產生 `PostSummary` 時填 `Kind`（沒填會當成文章）。
+      **真實 Markdown 預覽（2026-12-11）**：預覽的文章內文改用 `markdown.Render` 轉 `cmd/preview/sample.md`（所以看到的就是後台存檔後的真實輸出）；
+      程式碼高亮是 `web/static/css/chroma.css`（只有 `HasCode` 的文章才載入，淺深色共用一組變數，不用綠色）。
+      對照真實輸出發現的後端側問題：任務清單的核取方塊被 bluemonday 濾掉（`[x]` 與 `[ ]` 看起來一樣）、內文 `<img>` 還沒有寬高、標題錨點沒有 `aria-label`。
+      取捨：文章頁拿掉了目錄（細線上的標題節點取代它）、置頂（`Pinned`）在時間線上不特別標示。
+      **仍待辦**：標籤頁的橫線版（每個標籤一條線，每則一個點）——需要後端能一次給「每個標籤底下每一則的發布日期」，預覽用的演算法在
+      `cmd/preview/directions.go` 的 `buildLanes`；②後台（`web/admin`）要套同一組色票；③字型要自架（5.7）：Newsreader、Hanken Grotesk、霞鶩文楷、
+      思源黑體現在都是從 Google Fonts 載入；④預覽伺服器的字型工具列、`/fonts` 頁與早期的 B／C／D 原型（含四張有署名義務的總機照片）已在 2026-12-11 刪除，
+      `/directions` 只剩時間線原型 T，留著是因為標籤頁橫線版的參考實作還在裡面。
+      taste-skill 的檢查器（`consistency.mjs`）對這個設計還有約 35 個 FAIL，**全是官網規則**（首屏高度、每區要有視覺、h1 要寫產品類別、結尾行動呼籲、
+      兩欄邊距）與預覽假連結，不為了過關改設計；可近用性類（tap-size、focus-visible、text-contrast、off-viewport、hidden-content）已清掉。
 - [ ] 3.1　真資料接上模板
 - [ ] 3.2　修接縫問題
 - [ ] 3.3　跨瀏覽器與無障礙檢查
@@ -270,7 +291,7 @@ store 用假的 GCS server 寫了單元測試，兩支都已對真的 bucket 跑
 4. 2A.6 `internal/cache` → `POST /api/cache/purge` → PATCH 的失效快取
 
 同時可以做（Claude，前端）：4.6 真實登入走一遍、4.9 圖片拖放（上傳與讀圖都通了）、4.8 即時預覽、
-2B.9 把定案的版面搬進 `web/templates`（2A.5 會用到）。
+2B.9 剩下的：標籤頁橫線版、後台套色票、字型自架。
 
 還沒對真的 Firestore 跑過的：標籤那幾則（2b、11b、12～13d），第 12 則會順便確認 `CountPublished` 要不要另外建索引。
 沒有刪除圖片的 API（2026-11-24 決定先不做）：沒被引用的圖存著幾乎不花錢，

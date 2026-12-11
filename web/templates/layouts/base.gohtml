@@ -50,8 +50,8 @@
   <link rel="alternate" type="application/atom+xml" title="{{ .Site.Name }}" href="{{ abs "/feed.xml" }}">
   <link rel="icon" href="{{ asset "img/favicon.svg" }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ asset "img/apple-touch-icon.png" }}">
-  <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b1b1f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f0eb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f191b" media="(prefers-color-scheme: dark)">
 
   {{- /* ── 字型 ──────────────────────────────────────
        目前指向 Google Fonts，方便快速調整。
@@ -82,13 +82,15 @@
 <body>
   <a class="skip-link" href="#main">跳至主要內容</a>
 
-  {{ template "header" . }}
+  {{- /* 每個頁面自己放 <main id="main">：首頁的側欄不在 main 裡，其他頁是白紙。
+         需要不同頁寬的頁面 {{define "page-class"}} 補一個修飾 class。 */}}
+  <div class="t-page{{ block "page-class" . }}{{ end }}">
+    {{ template "header" . }}
 
-  <main id="main" class="wrap">
     {{ template "content" . }}
-  </main>
 
-  {{ template "footer" . }}
+    {{ template "footer" . }}
+  </div>
 
   <script src="{{ asset "js/app.js" }}" defer></script>
   {{- block "body-extra" . }}{{ end }}

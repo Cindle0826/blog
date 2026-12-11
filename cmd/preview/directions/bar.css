@@ -1,0 +1,27 @@
+/* 預覽用的切換列。刻意用中性的灰階和系統字，不帶任何一個方向的風格。 */
+
+.dirbar {
+  position: fixed; right: 1rem; bottom: 1rem; z-index: 999;
+  display: flex; flex-direction: column; gap: .35rem;
+  padding: .65rem .75rem;
+  background: #fff; color: #222;
+  border: 1px solid #c8c8c8;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .16);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+[data-theme='dark'] .dirbar { background: #202022; color: #ddd; border-color: #444; }
+[data-embedded] .dirbar { display: none; }
+
+.dirbar__row { display: flex; align-items: center; gap: .3rem; }
+.dirbar__label { width: 2.4rem; color: #888; }
+.dirbar__row--wrap { flex-wrap: wrap; max-width: 17rem; }
+.dirbar__row--wrap .dirbar__label { flex: none; }
+.dirbar a, .dirbar button {
+  min-width: 1.9rem; padding: .15rem .45rem;
+  border: 1px solid #ccc; background: transparent; color: inherit;
+  font: inherit; text-align: center; text-decoration: none; cursor: pointer;
+}
+[data-theme='dark'] .dirbar a, [data-theme='dark'] .dirbar button { border-color: #555; }
+.dirbar [aria-current='page'], .dirbar [aria-pressed='true'] { background: #222; border-color: #222; color: #fff; }
+[data-theme='dark'] .dirbar [aria-current='page'], [data-theme='dark'] .dirbar [aria-pressed='true'] { background: #ddd; border-color: #ddd; color: #111; }
+.dirbar .dirbar__back { border: none; padding: .15rem 0 0; text-align: left; color: #888; text-decoration: underline; }

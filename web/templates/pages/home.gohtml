@@ -1,58 +1,75 @@
+{{ define "page-class" }} t-page--home{{ end }}
+
 {{ define "content" }}
-<section class="hero">
-  <img class="hero__avatar" src="{{ .Site.Author.Avatar }}" alt="{{ .Site.Author.Name }}"
-       width="104" height="104" fetchpriority="high" decoding="async">
-  <div class="hero__text">
-    <h1 class="hero__name">{{ .Site.Author.Name }}</h1>
-    <p class="hero__role">{{ .Site.Tagline }}</p>
-  </div>
-</section>
+{{- $log := timeline .RecentPosts .RecentNotes }}
+<div class="th">
+  <main id="main" class="th__read t-rail">
 
-{{- with .Intro }}
-<section class="prose intro">
-  {{ safeHTML . }}
-</section>
-{{- end }}
+    <section class="th-hero" aria-labelledby="th-h">
+      <div class="t-row is-today">
+        <span class="t-date"><mark>今天</mark> {{ shortDate now }}</span>
+        <span class="t-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="th-title" id="th-h"><span>{{ .Site.Tagline }}</span></h1>
+          {{- with .Site.Author.Bio }}
+          <p class="th-sub">{{ . }}</p>
+          {{- end }}
+          {{- if $log }}{{ with index $log 0 }}
+          <p class="th-act"><a class="btn" href="/posts/{{ .Slug }}">讀最新一篇</a></p>
+          {{- end }}{{ end }}
+        </div>
+      </div>
+    </section>
 
-{{- if .RecentPosts }}
-<section class="section">
-  <div class="section__head">
-    <h2 class="section__title">最新文章</h2>
-    <a class="section__more" href="/posts">全部 →</a>
-  </div>
-  <div class="card-list">
-    {{- range .RecentPosts }}
-    {{ template "post-card" dict "Post" . "Site" $.Site }}
+    {{- if $log }}
+    <section class="th-log" aria-labelledby="th-log">
+      <div class="t-row t-sec">
+        <span class="t-date"></span>
+        <span class="t-dot t-dot--sq" aria-hidden="true"></span>
+        <h2 class="t-h" id="th-log"><mark>最近的記錄</mark></h2>
+      </div>
+      <ol class="t-list">
+        {{- range $log }}
+        {{ template "entry" dict "E" . "Hot" .Newest "Summary" false }}
+        {{- end }}
+      </ol>
+      <div class="t-row t-more">
+        <span class="t-date"></span>
+        <span class="t-dot" aria-hidden="true"></span>
+        <p><a href="/posts">翻到更早的記錄，看全部 →</a></p>
+      </div>
+    </section>
     {{- end }}
-  </div>
-</section>
-{{- end }}
+  </main>
 
-{{- if .RecentNotes }}
-<section class="section">
-  <div class="section__head">
-    <h2 class="section__title">知識庫</h2>
-    <a class="section__more" href="/notes">全部 →</a>
-  </div>
-  <div class="card-list">
-    {{- range .RecentNotes }}
-    {{ template "post-card" dict "Post" . "Site" $.Site }}
+  <aside class="th__side" aria-label="關於這個部落格">
+    {{- with .Intro }}
+    <section>
+      <h2 class="th-sh">關於</h2>
+      <div class="prose">{{ safeHTML . }}</div>
+    </section>
     {{- end }}
-  </div>
-</section>
-{{- end }}
 
-{{- if .TopTags }}
-<section class="section">
-  <div class="section__head">
-    <h2 class="section__title">標籤</h2>
-    <a class="section__more" href="/tags">全部 →</a>
-  </div>
-  <ul class="tag-cloud">
-    {{- range .TopTags }}
-    <li><a class="tag" href="/tags/{{ .Slug }}">{{ .Name }}<span class="tag__count">{{ .Count }}</span></a></li>
+    {{- if .TopTags }}
+    <section>
+      <h2 class="th-sh">標籤</h2>
+      <ul class="th-tags">
+        {{- range .TopTags }}
+        <li><a href="/tags/{{ .Slug }}">{{ .Name }}</a><span>{{ .Count }}</span></li>
+        {{- end }}
+      </ul>
+    </section>
     {{- end }}
-  </ul>
-</section>
-{{- end }}
+
+    {{- if .Site.Social }}
+    <section>
+      <h2 class="th-sh">訂閱</h2>
+      <p class="th-links">
+        {{- range .Site.Social }}<a href="{{ .Href }}"
+          {{- if not (or (eq .Icon "rss") (eq .Icon "email")) }} rel="me noopener" target="_blank"{{ end }}>{{ .Label }}</a>{{ end }}
+      </p>
+    </section>
+    {{- end }}
+  </aside>
+</div>
 {{ end }}

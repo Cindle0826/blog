@@ -1,0 +1,27 @@
+{{- /*
+  entry — 時間線上的一列：左邊日期、中間一個點、右邊標題與說明。
+
+  用法： {{ template "entry" dict "E" . "Hot" .Newest "Summary" false }}
+  參數：
+    E        TimelineEntry（必填，由 {{ timeline ... }} 產生）
+    Hot      bool，true 時點變玫瑰色、標題畫螢光筆（通常只給整串最新的一則）
+    Summary  bool，true 時顯示摘要（列表頁要，首頁不要）
+
+  實心方點 = 文章，空心小點 = 筆記；列與列的間距由 GapPx 決定（= 相隔的天數）。
+*/ -}}
+{{ define "entry" }}
+{{- $e := .E }}
+<li class="t-row{{ if $e.IsNote }} is-note{{ end }}{{ if .Hot }} is-new{{ end }}" data-kind="{{ if $e.IsNote }}note{{ else }}post{{ end }}"{{ if $e.GapPx }} style="margin-top: {{ $e.GapPx }}px"{{ end }}>
+  <time class="t-date" datetime="{{ isoDate $e.PublishedAt }}">{{ shortDate $e.PublishedAt }}</time>
+  <span class="t-dot" aria-hidden="true"></span>
+  <div class="t-item">
+    <h3 class="t-title"><a href="/posts/{{ $e.Slug }}">{{ if .Hot }}<mark>{{ $e.Title }}</mark>{{ else }}{{ $e.Title }}{{ end }}</a></h3>
+    {{- if and .Summary $e.Summary }}
+    <p class="t-sum">{{ truncate 90 $e.Summary }}</p>
+    {{- end }}
+    <p class="t-meta">{{ $e.Ago }}・{{ if $e.IsNote }}筆記{{ else }}文章{{ end }}
+      {{- if gt $e.ReadingMin 0 }}・{{ $e.ReadingMin }} 分鐘{{ end }}
+      {{- range $e.Tags }} <a href="/tags/{{ .Slug }}">#{{ .Slug }}</a>{{ end }}</p>
+  </div>
+</li>
+{{ end }}

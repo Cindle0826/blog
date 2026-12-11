@@ -1,11 +1,18 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"strings"
 
+	"cindle.dev/blog/internal/markdown"
 	"cindle.dev/blog/internal/view"
 )
+
+// samplePostMD 是預覽用的文章原稿，刻意塞滿真實寫作會出現的元素。
+//
+//go:embed sample.md
+var samplePostMD string
 
 // 這個檔案是假資料。真資料上線後它仍然有價值：
 // 改版面時不必連到 Firestore，而且內容刻意塞滿各種邊界情況
@@ -100,17 +107,17 @@ func fixturePosts() []view.PostSummary {
 func fixtureNotes() []view.PostSummary {
 	return []view.PostSummary{
 		{
-			Slug: "note-kubectl", Title: "kubectl 常用指令速查",
+			Slug: "note-kubectl", Kind: view.KindNote, Title: "kubectl 常用指令速查",
 			Summary: "自己會回頭翻的那些。持續補充。",
 			Tags:    []view.Tag{tagK8s}, PublishedAt: daysAgo(6), ReadingMin: 4,
 		},
 		{
-			Slug: "note-go-concurrency", Title: "Go 並行模式整理",
+			Slug: "note-go-concurrency", Kind: view.KindNote, Title: "Go 並行模式整理",
 			Summary: "worker pool、fan-in/fan-out、errgroup、semaphore — 什麼情況該用哪個。",
 			Tags:    []view.Tag{tagGo}, PublishedAt: daysAgo(17), ReadingMin: 12,
 		},
 		{
-			Slug: "note-sre-oncall", Title: "On-call 值班 checklist",
+			Slug: "note-sre-oncall", Kind: view.KindNote, Title: "On-call 值班 checklist",
 			Tags: []view.Tag{tagSRE}, PublishedAt: daysAgo(30), ReadingMin: 5,
 		},
 	}
@@ -145,8 +152,12 @@ func fixtureHome(site view.Site) view.HomeVM {
 
 func fixtureList(site view.Site, heading, desc, path string) view.ListVM {
 	posts := fixturePosts()
-	if strings.HasPrefix(path, "/notes") {
+	switch {
+	case strings.HasPrefix(path, "/notes"):
 		posts = fixtureNotes()
+	case strings.HasPrefix(path, "/tags/"):
+		// 標籤頁是唯一會同時出現文章與筆記的列表，拿來測「依種類篩選」
+		posts = append(posts, fixtureNotes()...)
 	}
 	return view.ListVM{
 		Base: fixtureBase(site, view.Meta{
@@ -229,6 +240,17 @@ func fixturePost(site view.Site, slug string) view.PostVM {
 	published := summary.PublishedAt
 	updated := daysAgo(1)
 
+	// 內文用真的 markdown.Render 轉出來，預覽看到的就是後台存檔後的真實輸出
+	rendered, err := markdown.Render(samplePostMD)
+	if err != nil {
+		panic(err) // 預覽伺服器的假資料壞了就直接炸，比顯示空白頁好找
+	}
+	toc := make([]view.TOCItem, len(rendered.TOC))
+	for i, t := range rendered.TOC {
+		toc[i] = view.TOCItem{Level: t.Level, Text: t.Text, Anchor: t.Anchor}
+	}
+	summary.ReadingMin = rendered.ReadingMin
+
 	return view.PostVM{
 		Base: fixtureBase(site, view.Meta{
 			Title:       summary.Title,
@@ -246,141 +268,12 @@ func fixturePost(site view.Site, slug string) view.PostVM {
 		Post: view.PostDetail{
 			PostSummary: summary,
 			UpdatedAt:   &updated,
-			HasCode:     true,
-			HTML:        fixtureArticleHTML,
-			TOC: []view.TOCItem{
-				{Level: 2, Text: "問題從哪來", Anchor: "問題從哪來"},
-				{Level: 2, Text: "先量再改", Anchor: "先量再改"},
-				{Level: 3, Text: "分解冷啟動", Anchor: "分解冷啟動"},
-				{Level: 3, Text: "找出真正的大頭", Anchor: "找出真正的大頭"},
-				{Level: 2, Text: "有效的三個手段", Anchor: "有效的三個手段"},
-				{Level: 2, Text: "沒用的兩個手段", Anchor: "沒用的兩個手段"},
-				{Level: 2, Text: "結果", Anchor: "結果"},
-			},
-			Related: all[1:4],
-			Prev:    &all[1],
-			Next:    &all[2],
+			HasCode:     rendered.HasCode,
+			HTML:        rendered.HTML,
+			TOC:         toc,
+			Related:     all[1:4],
+			Prev:        &all[1],
+			Next:        &all[2],
 		},
 	}
 }
-
-// fixtureArticleHTML 模擬 goldmark 的輸出，刻意塞滿各種元素，
-// 用來檢查 .prose 的樣式有沒有漏掉什麼。
-const fixtureArticleHTML = `
-<p>Cloud Run 的 <code>min-instances=0</code> 是成本控制的關鍵設定 —— 沒有流量就不收錢。
-代價是：閒置一段時間之後，下一個進來的使用者要等容器從零啟動。</p>
-
-<p>我量到的第一個數字是 <strong>1.8 秒</strong>。對一個部落格來說，這個數字很糟糕：
-Google 的 Core Web Vitals 把 LCP 的「良好」門檻訂在 2.5 秒，光是冷啟動就吃掉七成。</p>
-
-<h2 id="問題從哪來">問題從哪來<a class="anchor" href="#問題從哪來" aria-label="錨點">#</a></h2>
-
-<p>先講結論：<em>大部分人以為是 Go 的問題，其實不是。</em>
-Go 的執行檔啟動通常在 10ms 以內，真正慢的是它啟動之後做的那些事。</p>
-
-<blockquote>
-<p>在你量到數字之前，所有的效能討論都是猜測。</p>
-</blockquote>
-
-<h2 id="先量再改">先量再改<a class="anchor" href="#先量再改" aria-label="錨點">#</a></h2>
-
-<h3 id="分解冷啟動">分解冷啟動<a class="anchor" href="#分解冷啟動" aria-label="錨點">#</a></h3>
-
-<p>Cloud Run 的冷啟動可以拆成四段，每一段的優化手段完全不同：</p>
-
-<ol>
-<li><strong>拉 image</strong> — 跟 image 大小成正比</li>
-<li><strong>啟動容器</strong> — 幾乎固定</li>
-<li><strong>程式初始化</strong> — 你能控制的最大一塊</li>
-<li><strong>第一個請求</strong> — 包含所有 lazy init</li>
-</ol>
-
-<p>我在 <code>main()</code> 開頭塞了一個最土法煉鋼的計時器：</p>
-
-<pre><code class="language-go">var bootStart = time.Now()
-
-func main() {
-    // 每個初始化步驟都印出累積時間，
-    // 不需要 tracing 就能看出哪一段最肥
-    mark := func(step string) {
-        log.Printf("boot: %-22s %v", step, time.Since(bootStart))
-    }
-
-    cfg := config.Load()
-    mark("config")
-
-    fs, err := firestore.NewClient(ctx, cfg.ProjectID)
-    if err != nil {
-        log.Fatal(err)
-    }
-    mark("firestore client")
-
-    renderer, err := view.NewRenderer(cfg.Site)
-    if err != nil {
-        log.Fatal(err)
-    }
-    mark("templates")
-
-    log.Printf("boot: total %v", time.Since(bootStart))
-}
-</code></pre>
-
-<h3 id="找出真正的大頭">找出真正的大頭<a class="anchor" href="#找出真正的大頭" aria-label="錨點">#</a></h3>
-
-<p>跑出來的結果讓我有點意外：</p>
-
-<table>
-<thead>
-<tr><th>階段</th><th>耗時</th><th>佔比</th></tr>
-</thead>
-<tbody>
-<tr><td>拉 image（340MB）</td><td>820ms</td><td>46%</td></tr>
-<tr><td>Firestore client 初始化</td><td>610ms</td><td>34%</td></tr>
-<tr><td>模板解析</td><td>180ms</td><td>10%</td></tr>
-<tr><td>其他</td><td>190ms</td><td>10%</td></tr>
-</tbody>
-</table>
-
-<p>Firestore client 那 610ms 幾乎全部花在取得 credentials 上 —— 它要去 metadata server
-問一次 service account token。這件事沒辦法避免，但可以<strong>不要擋住啟動</strong>。</p>
-
-<h2 id="有效的三個手段">有效的三個手段<a class="anchor" href="#有效的三個手段" aria-label="錨點">#</a></h2>
-
-<p>第一，把 image 從 340MB 砍到 18MB。多階段建置 + <code>distroless/static</code>，
-順便把模板 <code>go:embed</code> 進 binary：</p>
-
-<pre><code class="language-dockerfile">FROM golang:1.23-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-# -s -w 去掉 debug symbol，大約再省 25%
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /app ./cmd/server
-
-FROM gcr.io/distroless/static-debian12
-COPY --from=build /app /app
-ENTRYPOINT ["/app"]
-</code></pre>
-
-<p>第二，把 Firestore client 的建立搬到背景，用 <code>sync.Once</code> 保護，
-讓 HTTP server 先開始聽。第三，模板改在 <code>init()</code> 解析一次就好。</p>
-
-<h2 id="沒用的兩個手段">沒用的兩個手段<a class="anchor" href="#沒用的兩個手段" aria-label="錨點">#</a></h2>
-
-<p>調大 CPU 配額：沒用，瓶頸在網路不在運算。
-改用 <code>alpine</code> 而不是 <code>distroless</code>：差距在誤差範圍內，
-但 <code>distroless</code> 的攻擊面小得多，沒有理由不用。</p>
-
-<p>順帶一提，如果你按 <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> 硬重新整理，
-量到的數字會包含 CDN miss，不要被騙了。</p>
-
-<hr>
-
-<h2 id="結果">結果<a class="anchor" href="#結果" aria-label="錨點">#</a></h2>
-
-<p>冷啟動從 1,800ms 降到 240ms。但真正讓 LCP 好看的其實是另一件事：
-<strong>在前面掛一層 CDN</strong>。絕大多數請求根本不會碰到 Cloud Run，
-冷啟動快不快，只影響那少數幾個倒楣的 cache miss。</p>
-
-<p>這也是我想說的重點 —— <em>先想辦法不要執行，再想辦法執行得快。</em></p>
-`

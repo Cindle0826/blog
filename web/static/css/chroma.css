@@ -1,0 +1,71 @@
+/* ─────────────────────────────────────────────────────────────
+   程式碼高亮（chroma）
+   ─────────────────────────────────────────────────────────────
+   internal/markdown 用 chroma 的 class 模式輸出（只有 class，沒有 inline style），
+   所以顏色全部由這份 CSS 決定。文章有程式碼（PostDetail.HasCode）才載入。
+
+   配色沿用 plaster-rose：關鍵字是玫瑰色（跟全站「現在」的顏色同一支），
+   其餘只用棕、藍灰兩個輔助色與墨色／灰色，不用綠色。
+   深淺色都用同一組變數，切到深色只換色值。
+   ───────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-theme='light'] {
+  --hl-kw: #9a3c4c;     /* 關鍵字 */
+  --hl-str: #7a5224;    /* 字串 */
+  --hl-num: #3b5d80;    /* 數字、常數 */
+  --hl-fn: #2c2325;     /* 函式、型別名：墨色、加粗 */
+  --hl-cm: #6a5d5e;     /* 註解 */
+  --hl-del: #9a3c4c;
+  --hl-ins: #3b5d80;
+}
+:root[data-theme='dark'] {
+  --hl-kw: #e58b99;
+  --hl-str: #dba56b;
+  --hl-num: #8fb2d9;
+  --hl-fn: #efe6e1;
+  --hl-cm: #a89a9a;
+  --hl-del: #e58b99;
+  --hl-ins: #8fb2d9;
+}
+
+.chroma { color: var(--code-ink); }
+
+/* 每一行：換行靠 pre，不要多一個 block 把行距撐開 */
+.chroma .line { display: inline; }
+.chroma .cl { display: inline; }
+
+/* 註解 */
+.chroma :is(.c, .ch, .cm, .c1, .cs, .cp, .cpf) { color: var(--hl-cm); font-style: italic; }
+.chroma .cp, .chroma .cpf { font-style: normal; }
+
+/* 關鍵字 */
+.chroma :is(.k, .kc, .kd, .kn, .kp, .kr, .kt) { color: var(--hl-kw); }
+.chroma .kt { color: var(--hl-fn); font-weight: 600; }
+
+/* 字串 */
+.chroma :is(.s, .sa, .sb, .sc, .dl, .sd, .s2, .se, .sh, .si, .sx, .sr, .s1, .ss) { color: var(--hl-str); }
+
+/* 數字、常數 */
+.chroma :is(.m, .mb, .mf, .mh, .mi, .il, .mo, .no, .kc) { color: var(--hl-num); }
+
+/* 函式、類別、命名空間 */
+.chroma :is(.nf, .fm, .nc, .nn, .nd, .ne) { color: var(--hl-fn); font-weight: 600; }
+.chroma :is(.nb, .bp) { color: var(--hl-fn); }
+.chroma :is(.nt, .nl) { color: var(--hl-kw); }
+
+/* 其餘的名稱、運算子、標點、空白維持墨色 */
+.chroma :is(.n, .nx, .na, .nv, .vc, .vg, .vi, .vm, .o, .ow, .p, .w, .l, .ld) { color: inherit; }
+
+/* diff */
+.chroma .gd { color: var(--hl-del); }
+.chroma .gi { color: var(--hl-ins); }
+.chroma .gh, .chroma .gu, .chroma .gs { font-weight: 700; }
+.chroma .ge { font-style: italic; }
+
+/* chroma 對詞法分析失敗的 token 會標 .err；原始 style 會畫紅底，
+   但那通常只是它看不懂 Dockerfile 的某個寫法，不是作者的錯，不要嚇讀者。 */
+.chroma .err { color: inherit; background: none; }
+
+/* 行號（目前沒開，之後開了會用到） */
+.chroma .ln, .chroma .lnt { color: var(--hl-cm); margin-right: 1em; user-select: none; }

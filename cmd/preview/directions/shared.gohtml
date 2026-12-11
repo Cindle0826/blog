@@ -1,0 +1,82 @@
+{{- /* 時間線原型的 <head> 與切換列。切換列只在預覽時出現；網址帶 ?bare 就不顯示。 */ -}}
+
+{{ define "head" }}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Cindle 的技術筆記：白天做 SRE 踩到的坑，晚上寫成給下一個踩到的人看的記錄。">
+<meta property="og:title" content="Cindle 的技術筆記">
+<meta property="og:description" content="白天做 SRE 踩到的坑，晚上寫成記錄。">
+<title>方向 {{ upper .Dir.Key }}・{{ .Dir.Name }}｜Cindle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="{{ .Dir.Fonts }}">
+<link rel="stylesheet" href="/directions-assets/{{ .Dir.Key }}.css">
+<link rel="stylesheet" href="/directions-assets/bar.css">
+<script>
+  (function () {
+    var t = 'light';
+    try {
+      t = localStorage.getItem('dir-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch (e) {}
+    var q = /[?&]theme=(light|dark)/.exec(location.search);
+    if (q) t = q[1];
+    // 標題字：楷（預設）或黑，給方向 T 用
+    try { if (localStorage.getItem('dir-font') === 'sans') document.documentElement.dataset.font = 'sans'; } catch (e) {}
+    document.documentElement.dataset.theme = t;
+    // 網址帶 ?bare（給檢查器量測用）或嵌在 iframe 裡時，不顯示切換列
+    if (window.self !== window.top || /[?&]bare\b/.test(location.search)) document.documentElement.dataset.embedded = '';
+    // 縮圖（iframe）只要看完成的畫面，不需要等進場動畫
+    if (window.self !== window.top) document.documentElement.dataset.thumb = '';
+  })();
+</script>
+{{ end }}
+
+{{ define "bar" }}
+<div class="dirbar" role="toolbar" aria-label="預覽切換">
+  <div class="dirbar__row">
+    <span class="dirbar__label">頁面</span>
+    <a href="/directions/t" {{ if eq .Page "home" }}aria-current="page"{{ end }}>首頁</a>
+    <a href="/directions/t/posts" {{ if eq .Page "posts" }}aria-current="page"{{ end }}>列表</a>
+    <a href="/directions/t/post" {{ if eq .Page "post" }}aria-current="page"{{ end }}>文章</a>
+    <a href="/directions/t/tags" {{ if eq .Page "tags" }}aria-current="page"{{ end }}>標籤</a>
+  </div>
+  <div class="dirbar__row">
+    <span class="dirbar__label">標題字</span>
+    <button type="button" data-set-font="kai" title="Newsreader＋霞鶩文楷">襯線</button>
+    <button type="button" data-set-font="sans" title="Hanken Grotesk＋思源黑體">黑體</button>
+  </div>
+  <div class="dirbar__row">
+    <span class="dirbar__label">主題</span>
+    <button type="button" data-set-theme="light">淺</button>
+    <button type="button" data-set-theme="dark">深</button>
+  </div>
+</div>
+<script>
+  (function () {
+    var root = document.documentElement;
+    function sync() {
+      document.querySelectorAll('[data-set-font]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.setFont === (root.dataset.font || 'kai')));
+      });
+      document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.setTheme === root.dataset.theme));
+      });
+    }
+    document.querySelectorAll('[data-set-font]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.dataset.setFont === 'sans') root.dataset.font = 'sans'; else delete root.dataset.font;
+        try { localStorage.setItem('dir-font', b.dataset.setFont); } catch (e) {}
+        sync();
+      });
+    });
+    document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        root.dataset.theme = b.dataset.setTheme;
+        try { localStorage.setItem('dir-theme', b.dataset.setTheme); } catch (e) {}
+        sync();
+      });
+    });
+    sync();
+  })();
+</script>
+{{ end }}

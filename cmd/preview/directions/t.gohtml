@@ -1,0 +1,279 @@
+{{- /*
+  方向 T —— 時間線主題。整個網站就是一條時間軸，四個頁面共用同一套東西：
+    · 左邊一條豎線，日期寫在線外；實心點 = 文章，空心點 = 筆記
+    · 間距 = 相隔的天數（首頁、列表）／閱讀的長度（文章頁）
+    · 玫瑰色只標「現在」：今天、最新一則、目前讀到的地方；黃色螢光筆只畫標題
+  首頁沿用 E 分割舞台（右半固定照片），文章頁的豎線變成閱讀進度。
+*/ -}}
+
+{{ define "t-top" }}
+<header class="t-top">
+  <a class="skip" href="#main">跳到內容</a>
+  <a class="t-mark" href="/directions/t">Cindle</a>
+  <nav aria-label="主選單">
+    <a href="/directions/t/posts">文章</a>
+    <a href="/directions/t/posts">知識庫</a>
+    <a href="/directions/t/tags">標籤</a>
+    <a href="#">關於</a>
+  </nav>
+</header>
+{{ end }}
+
+{{/* 列表裡的一則：首頁、列表頁共用。Summary 只有列表頁要。 */}}
+{{ define "t-entry" }}
+<li class="t-row{{ if eq .Kind "筆記" }} is-note{{ end }}{{ if .Newest }} is-new{{ end }}" data-kind="{{ .Kind }}"{{ if .GapPx }} style="margin-top: {{ .GapPx }}px"{{ end }}>
+  <time class="t-date" datetime="{{ iso .Date }}">{{ md .Date }}</time>
+  <span class="t-dot" aria-hidden="true"></span>
+  <div class="t-item">
+    <h3 class="t-title"><a href="/directions/t/post">{{ if .Newest }}<mark>{{ .Title }}</mark>{{ else }}{{ .Title }}{{ end }}</a></h3>
+    <p class="t-meta">{{ .Ago }}・{{ .Kind }}・{{ .Reading }} 分鐘　{{ range .Tags }}#{{ .Slug }} {{ end }}</p>
+  </div>
+</li>
+{{ end }}
+
+{{ define "t-script" }}
+<script>
+  (function () {
+    var root = document.documentElement;
+
+    // 列表頁：依種類篩選。空出來的月份標題一併收起來
+    var filter = document.querySelector('.tp-filter');
+    if (filter) {
+      var items = document.querySelectorAll('.t-list > li');
+      filter.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        filter.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        var kind = b.dataset.kind;
+        items.forEach(function (li) { if (!li.classList.contains('t-month')) li.hidden = !!kind && li.dataset.kind !== kind; });
+        var month = null, any = false;
+        var close = function () { if (month) month.hidden = !any; };
+        items.forEach(function (li) {
+          if (li.classList.contains('t-month')) { close(); month = li; any = false; }
+          else if (!li.hidden) any = true;
+        });
+        close();
+      });
+    }
+
+    // 文章頁：豎線 = 這篇文章。每個標題是線上的一個點，旁邊寫「讀到這裡大約過了多久」，
+    // 線隨著捲動慢慢上色，讀過的點也跟著變色
+    var body = document.querySelector('.tpost-body');
+    if (body) {
+      var prose = body.querySelector('.prose');
+      var heads = [].slice.call(prose.querySelectorAll('h2, h3'));
+      var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      heads.forEach(function (h) {
+        var r = document.createRange();
+        r.setStart(prose, 0); r.setEndBefore(h);
+        var sec = Math.round(r.toString().length / 350 * 60);   // 中文 ÷350 字／分，跟 PLAN 的 ReadingMin 同一個算法
+        var t = document.createElement('span');
+        t.className = 't-min'; t.setAttribute('aria-hidden', 'true');
+        t.textContent = Math.floor(sec / 60) + ':' + pad(sec % 60);
+        h.insertBefore(t, h.firstChild);
+      });
+      var update = function () {
+        var rect = prose.getBoundingClientRect(), mid = innerHeight * 0.4;
+        var p = Math.max(0, Math.min(1, (mid - rect.top) / rect.height));
+        body.style.setProperty('--p', p.toFixed(4));
+        heads.forEach(function (h) { h.classList.toggle('done', h.getBoundingClientRect().top < mid); });
+      };
+      addEventListener('scroll', update, { passive: true });
+      addEventListener('resize', update);
+      update();
+    }
+  })();
+</script>
+{{ end }}
+
+
+{{/* ═════════ 首頁 ═════════ */}}
+
+{{ define "t-home" }}<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>{{ template "head" . }}</head>
+<body class="t-home">
+<div class="th">
+  {{ template "t-top" . }}
+  <div class="th__read">
+    <main id="main" class="t-rail">
+
+      <section class="th-hero" aria-labelledby="th-h">
+        <div class="t-row is-today">
+          <span class="t-date"><mark>今天</mark> {{ md now }}</span>
+          <span class="t-dot" aria-hidden="true"></span>
+          <div>
+            <h1 class="th-title" id="th-h">
+              <span class="ln"><span>同一個坑，</span></span>
+              <span class="ln ln--2"><span>我踩過兩次。</span></span>
+            </h1>
+            <p class="th-sub">Cindle 的技術筆記。白天做 SRE 踩到的坑，晚上寫成給下一個踩到的人看的記錄。</p>
+            <p class="th-act"><a class="btn" href="/directions/t/post">讀最新一篇</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="th-log" aria-labelledby="th-log">
+        <div class="t-row t-sec">
+          <span class="t-date"></span>
+          <span class="t-dot t-dot--sq" aria-hidden="true"></span>
+          <h2 class="t-h" id="th-log"><mark>最近的記錄</mark></h2>
+        </div>
+        <ol class="t-list">
+          {{- range .Entries }}{{ template "t-entry" . }}{{ end }}
+        </ol>
+        <div class="t-row t-more">
+          <span class="t-date"></span>
+          <span class="t-dot" aria-hidden="true"></span>
+          <p><a href="/directions/t/posts">翻到更早的記錄，看全部 →</a></p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <aside class="th__side" aria-label="關於這個部落格">
+    <section>
+      <h2 class="th-sh">關於</h2>
+      <p>白天做 SRE，維運跑在 GCP 與 Kubernetes 上的服務，晚上寫 Go。有頭有尾講完一個問題的叫文章，會一直回頭改的叫筆記。</p>
+    </section>
+    <section>
+      <h2 class="th-sh">標籤</h2>
+      <ul class="th-tags">
+        {{- range .Tags }}<li><a href="/directions/t/tags">{{ .Name }}</a><span>{{ .Count }}</span></li>{{ end }}
+      </ul>
+    </section>
+    <section>
+      <h2 class="th-sh">訂閱</h2>
+      <p class="th-links"><a href="#">RSS</a><a href="#">GitHub</a><a href="mailto:hi@example.com">Email</a></p>
+    </section>
+  </aside>
+</div>
+<footer class="t-foot t-foot--home"><p>© 2026 Cindle</p></footer>
+{{ template "t-script" . }}
+{{ template "bar" . }}
+</body>
+</html>
+{{ end }}
+
+{{/* ═════════ 列表頁 ═════════ */}}
+
+{{ define "t-posts" }}<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>{{ template "head" . }}</head>
+<body class="t-posts">
+<div class="t-wrap">
+  {{ template "t-top" . }}
+  <main id="main" class="t-sheet">
+    <header class="tp-head">
+      <h1 class="tp-title"><mark>所有的記錄</mark></h1>
+      <p class="tp-sub">{{ len .Entries }} 則：實心點是文章，空心點是知識庫的筆記。兩則之間的距離，就是它們相隔的天數。</p>
+      <div class="tp-filter" role="group" aria-label="依種類篩選">
+        <button type="button" data-kind="" aria-pressed="true">全部</button>
+        <button type="button" data-kind="文章" aria-pressed="false">文章</button>
+        <button type="button" data-kind="筆記" aria-pressed="false">筆記</button>
+      </div>
+    </header>
+    <div class="t-rail">
+      <ol class="t-list">
+        {{- range .Entries }}
+        {{- if .NewMonth }}
+        <li class="t-row t-month">
+          <span class="t-date">{{ .Year }}</span>
+          <span class="t-dot t-dot--sq" aria-hidden="true"></span>
+          <h2 class="t-monthname">{{ .Month }}</h2>
+        </li>
+        {{- end }}
+        <li class="t-row{{ if eq .Kind "筆記" }} is-note{{ end }}{{ if .Newest }} is-new{{ end }}" data-kind="{{ .Kind }}"{{ if .GapPx }} style="margin-top: {{ .GapPx }}px"{{ end }}>
+          <time class="t-date" datetime="{{ iso .Date }}">{{ md .Date }}</time>
+          <span class="t-dot" aria-hidden="true"></span>
+          <div class="t-item">
+            <h3 class="t-title"><a href="/directions/t/post">{{ if .Newest }}<mark>{{ .Title }}</mark>{{ else }}{{ .Title }}{{ end }}</a></h3>
+            {{- with .Summary }}<p class="t-sum">{{ . }}</p>{{ end }}
+            <p class="t-meta">{{ .Ago }}・{{ .Kind }}・{{ .Reading }} 分鐘　{{ range .Tags }}#{{ .Slug }} {{ end }}</p>
+          </div>
+        </li>
+        {{- end }}
+      </ol>
+    </div>
+  </main>
+  <footer class="t-foot"><p>© 2026 Cindle</p></footer>
+</div>
+{{ template "t-script" . }}
+{{ template "bar" . }}
+</body>
+</html>
+{{ end }}
+
+{{/* ═════════ 文章頁 ═════════ */}}
+
+{{ define "t-post" }}<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>{{ template "head" . }}</head>
+<body class="t-postpage">
+<div class="t-wrap">
+  {{ template "t-top" . }}
+  <header class="tpost-head">
+    <h1 class="tpost-title">{{ .Post.Title }}</h1>
+    <p class="tpost-deck">{{ .Post.Summary }}</p>
+    <p class="tpost-meta"><mark>{{ ymd .Post.PublishedAt }}</mark> 發布{{ with .Post.UpdatedAt }}・{{ ymd . }} 修訂{{ end }}・約 {{ .Post.ReadingMin }} 分鐘　{{ range .Post.Tags }}<a href="/directions/t/tags">#{{ .Slug }}</a> {{ end }}</p>
+  </header>
+
+  <main id="main" class="t-sheet tpost-sheet">
+    <div class="tpost-body">
+      <div class="t-fill" aria-hidden="true"></div>
+      <div class="t-start" aria-hidden="true"><span class="t-date">0:00</span><span class="t-dot"></span></div>
+      <article class="prose">{{ .Body }}</article>
+      <div class="t-end" aria-hidden="true"><span class="t-date">讀完</span><span class="t-dot"></span></div>
+    </div>
+
+    <nav class="tpost-nav" aria-label="上下篇">
+      {{- with .Post.Prev }}<a href="#"><span>前一則</span>{{ .Title }}</a>{{ end }}
+      {{- with .Post.Next }}<a href="#"><span>後一則</span>{{ .Title }}</a>{{ end }}
+    </nav>
+  </main>
+  <footer class="t-foot"><p>© 2026 Cindle</p></footer>
+</div>
+{{ template "t-script" . }}
+{{ template "bar" . }}
+</body>
+</html>
+{{ end }}
+
+{{/* ═════════ 標籤頁 ═════════ */}}
+
+{{ define "t-tags" }}<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>{{ template "head" . }}</head>
+<body class="t-tagspage">
+<div class="t-wrap">
+  {{ template "t-top" . }}
+  <main id="main" class="t-sheet">
+    <header class="tp-head">
+      <h1 class="tp-title"><mark>標籤</mark></h1>
+      <p class="tp-sub">同一條時間軸，這次躺下來。每個標籤一條線，線上的每個點是一則；越新越靠右，最右邊是今天。實心是文章，空心是筆記，玫瑰色是最新的。</p>
+    </header>
+
+    <div class="lanes">
+      <div class="lane lane--axis">
+        <span class="lane__name"></span>
+        <div class="lane__track">
+          {{- range .Ticks }}<span class="lane__tick" style="left: {{ printf "%.1f" .Left }}%">{{ .Label }}</span>{{ end }}
+          <span class="lane__tick lane__tick--now" style="left: 100%"><mark>今天</mark></span>
+        </div>
+      </div>
+      {{- range .Lanes }}
+      <div class="lane">
+        <a class="lane__name" href="#">{{ .Tag.Name }}<i>{{ len .Dots }}</i></a>
+        <div class="lane__track">
+          {{- range .Dots }}<span class="lane__dot{{ if eq .Kind "筆記" }} is-note{{ end }}{{ if .Newest }} is-new{{ end }}" style="left: {{ printf "%.1f" .Left }}%" title="{{ .Date }}　{{ .Title }}"></span>{{ end }}
+        </div>
+      </div>
+      {{- end }}
+    </div>
+    <p class="lanes__hint">把滑鼠停在點上，會顯示那一則的日期與標題。</p>
+  </main>
+  <footer class="t-foot"><p>© 2026 Cindle</p></footer>
+</div>
+{{ template "t-script" . }}
+{{ template "bar" . }}
+</body>
+</html>
+{{ end }}

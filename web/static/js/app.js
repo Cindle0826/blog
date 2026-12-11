@@ -1,7 +1,7 @@
 /* 公開站的全部 JavaScript。
  *
- * 刻意保持極小：整站的互動只有「切換主題」「頁首陰影」「導覽列高亮」
- * 「目錄跟隨捲動」四件事。內容本身完全不需要 JS 就能讀，
+ * 刻意保持極小：整站的互動只有「切換主題」「導覽列高亮」
+ * 「列表依種類篩選」「文章閱讀進度」四件事。內容本身完全不需要 JS 就能讀，
  * 這是 SEO 與 Core Web Vitals 的基本盤。 */
 
 (function () {
@@ -35,20 +35,6 @@
     });
   } catch (e) { /* 舊瀏覽器沒有 addEventListener on MediaQueryList */ }
 
-  /* ── 頁首捲動後才出現分隔線 ───────────────────────────── */
-  const header = document.querySelector('.site-header');
-  if (header) {
-    const onScroll = function () {
-      if (window.scrollY > 8) {
-        header.setAttribute('data-scrolled', '');
-      } else {
-        header.removeAttribute('data-scrolled');
-      }
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-  }
-
   /* ── 導覽列高亮 ────────────────────────────────────────
      在前端做而不是在模板做，是為了讓 CDN 可以快取同一份 HTML
      給所有頁面共用的頁首。 */
@@ -60,32 +46,62 @@
     }
   });
 
-  /* ── 目錄跟隨捲動 ─────────────────────────────────────── */
-  const tocLinks = document.querySelectorAll('.toc a');
-  if (tocLinks.length && 'IntersectionObserver' in window) {
-    const byId = new Map();
-    tocLinks.forEach(function (a) {
-      const id = decodeURIComponent(a.getAttribute('href').slice(1));
-      if (id) byId.set(id, a);
+  /* ── 列表頁：依種類篩選 ─────────────────────────────────
+     只有同時有文章與筆記的列表（例如標籤頁）才會有 .tp-filter。
+     篩完之後，整個月份都空了的月份標題也一併收起來。 */
+  const filter = document.querySelector('.tp-filter');
+  if (filter) {
+    const items = document.querySelectorAll('.t-list > li');
+    filter.addEventListener('click', function (e) {
+      const b = e.target.closest('button');
+      if (!b) return;
+      filter.querySelectorAll('button').forEach(function (x) {
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      const kind = b.dataset.kind;
+      items.forEach(function (li) {
+        if (!li.classList.contains('t-month')) li.hidden = !!kind && li.dataset.kind !== kind;
+      });
+      let month = null;
+      let any = false;
+      const close = function () { if (month) month.hidden = !any; };
+      items.forEach(function (li) {
+        if (li.classList.contains('t-month')) { close(); month = li; any = false; }
+        else if (!li.hidden) any = true;
+      });
+      close();
     });
+  }
 
-    const observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          tocLinks.forEach(function (a) { a.classList.remove('is-active'); });
-          const active = byId.get(entry.target.id);
-          if (active) active.classList.add('is-active');
-        });
-      },
-      /* 只把「畫面上緣往下 15%」那一條線當判定區，
-         否則長標題會讓兩個項目同時亮起來 */
-      { rootMargin: '-15% 0px -80% 0px', threshold: 0 }
-    );
-
-    byId.forEach(function (_, id) {
-      const heading = document.getElementById(id);
-      if (heading) observer.observe(heading);
+  /* ── 文章頁：豎線就是這篇文章 ─────────────────────────────
+     每個標題是線上的一個點，旁邊寫「讀到這裡大約過了多久」；
+     線隨著捲動慢慢上色，讀過的點也跟著變色。 */
+  const body = document.querySelector('.tpost-body');
+  if (body) {
+    const prose = body.querySelector('.prose');
+    const heads = Array.prototype.slice.call(prose.querySelectorAll('h2, h3'));
+    const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    heads.forEach(function (h) {
+      const r = document.createRange();
+      r.setStart(prose, 0);
+      r.setEndBefore(h);
+      /* 中文 ÷350 字／分，跟後端算 ReadingMin 的是同一個算法 */
+      const sec = Math.round(r.toString().length / 350 * 60);
+      const t = document.createElement('span');
+      t.className = 't-min';
+      t.setAttribute('aria-hidden', 'true');
+      t.textContent = Math.floor(sec / 60) + ':' + pad(sec % 60);
+      h.insertBefore(t, h.firstChild);
     });
+    const update = function () {
+      const rect = prose.getBoundingClientRect();
+      const mid = window.innerHeight * 0.4;
+      const p = Math.max(0, Math.min(1, (mid - rect.top) / rect.height));
+      body.style.setProperty('--p', p.toFixed(4));
+      heads.forEach(function (h) { h.classList.toggle('done', h.getBoundingClientRect().top < mid); });
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
   }
 })();

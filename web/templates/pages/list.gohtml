@@ -1,29 +1,38 @@
 {{ define "content" }}
-<header class="page-head">
-  {{- if .Meta.Breadcrumb }}
-  <nav class="crumbs" aria-label="麵包屑">
-    <a href="/">首頁</a>
-    {{- range .Meta.Breadcrumb }}
-    <span class="crumbs__sep" aria-hidden="true">/</span>
-    {{- if .Href }}<a href="{{ .Href }}">{{ .Label }}</a>{{ else }}<span aria-current="page">{{ .Label }}</span>{{ end }}
+{{- $tl := timeline .Posts }}
+<main id="main" class="t-sheet t-sheet--list">
+  <header class="tp-head">
+    <h1 class="tp-title"><mark>{{ .Heading }}</mark></h1>
+    {{- with .Description }}
+    <p class="tp-sub">{{ . }}</p>
     {{- end }}
-  </nav>
-  {{- end }}
+    {{- if .Mixed }}
+    <div class="tp-filter" role="group" aria-label="依種類篩選">
+      <button type="button" data-kind="" aria-pressed="true">全部</button>
+      <button type="button" data-kind="post" aria-pressed="false">文章</button>
+      <button type="button" data-kind="note" aria-pressed="false">筆記</button>
+    </div>
+    {{- end }}
+  </header>
 
-  <h1 class="page-head__title">{{ .Heading }}</h1>
-  {{- with .Description }}
-  <p class="page-head__desc">{{ . }}</p>
+  {{- if $tl }}
+  <div class="t-rail">
+    <ol class="t-list">
+      {{- range $tl }}
+      {{- if .NewMonth }}
+      <li class="t-row t-month">
+        <span class="t-date">{{ .Year }}</span>
+        <span class="t-dot t-dot--sq" aria-hidden="true"></span>
+        <h2 class="t-monthname">{{ .Month }}</h2>
+      </li>
+      {{- end }}
+      {{ template "entry" dict "E" . "Hot" (and .Newest (le $.Pagination.Page 1)) "Summary" true }}
+      {{- end }}
+    </ol>
+  </div>
+  {{ template "pagination" .Pagination }}
+  {{- else }}
+  <p class="empty">這裡還沒有東西。</p>
   {{- end }}
-</header>
-
-{{- if .Posts }}
-<div class="card-list">
-  {{- range .Posts }}
-  {{ template "post-card" dict "Post" . "Site" $.Site }}
-  {{- end }}
-</div>
-{{ template "pagination" .Pagination }}
-{{- else }}
-<p class="empty">這裡還沒有東西。</p>
-{{- end }}
+</main>
 {{ end }}

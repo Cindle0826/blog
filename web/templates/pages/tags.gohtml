@@ -1,12 +1,14 @@
 {{ define "content" }}
-<header class="page-head">
-  <h1 class="page-head__title">標籤</h1>
-  <p class="page-head__desc">共 {{ len .Tags }} 個主題。</p>
-</header>
+<main id="main" class="t-sheet">
+  <header class="tp-head">
+    <h1 class="tp-title"><mark>標籤</mark></h1>
+    <p class="tp-sub">共 {{ len .Tags }} 個主題，數字是底下有幾則。</p>
+  </header>
 
-<ul class="tag-cloud tag-cloud--large">
-  {{- range .Tags }}
-  <li><a class="tag" href="/tags/{{ .Slug }}">{{ .Name }}<span class="tag__count">{{ .Count }}</span></a></li>
-  {{- end }}
-</ul>
+  <ul class="tag-index">
+    {{- range .Tags }}
+    <li><a href="/tags/{{ .Slug }}"><span class="tag-index__name">{{ .Name }}</span><span class="tag-index__count">{{ .Count }}</span></a></li>
+    {{- end }}
+  </ul>
+</main>
 {{ end }}

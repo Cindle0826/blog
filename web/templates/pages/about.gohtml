@@ -1,9 +1,11 @@
 {{ define "content" }}
-<header class="page-head">
-  <h1 class="page-head__title">{{ .Meta.Title }}</h1>
-</header>
+<main id="main" class="t-sheet">
+  <header class="tp-head">
+    <h1 class="tp-title"><mark>{{ .Meta.Title }}</mark></h1>
+  </header>
 
-<div class="prose">
-  {{ safeHTML .HTML }}
-</div>
+  <div class="prose">
+    {{ safeHTML .HTML }}
+  </div>
+</main>
 {{ end }}

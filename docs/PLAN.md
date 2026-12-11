@@ -46,8 +46,8 @@
 - [x] 0.6　`./scripts/03-local-dev-auth.sh` — 本機 ADC（本機已實際讀寫 Firestore）
 - [x] 0.7　Console 開啟 Firebase Auth 的 Google 登入
 - [x] 0.7b　設定 `admin_uids`（`RW2Cpmkv...XgT2`，provider `google.com`）
-- [ ] 0.8　`npm i -g firebase-tools` 然後 `firebase login`
-- [ ] 0.9　註冊 `cindle.dev` 並指向 Firebase Hosting
+- [ ] 0.8　`npm i -g firebase-tools` 然後 `firebase login`　**【上線前】**（部署 Firebase Hosting 用的指令列工具，6.3 要靠它 `firebase deploy`）
+- [ ] 0.9　註冊 `cindle.dev` 並指向 Firebase Hosting　**【上線後】**（先用 Cloud Run／Hosting 預設網址上線）
 - [x] 0.10　建立 repo、`go mod init`、`.gitignore`
 
 隨時可以跑 `./scripts/verify.sh` 看目前狀態（唯讀，約 8 秒）。
@@ -79,14 +79,6 @@
 
 最糟的情況不是契約錯了，是**一邊偷偷改了而另一邊不知道**——那會變成
 「我這邊明明是對的」的互相指責，而且很難查。
-
-最想聽意見的三點：
-
-| 檔案 | 判斷 |
-|---|---|
-| `FIRESTORE.md` | 存 `markdown` 也存 `html`——用空間換 CPU |
-| `model.go` | `PostDetail` 的 `Related` / `Prev` / `Next` 都要額外查詢 |
-| `API.md` | `PATCH` 一個端點帶五個連帶動作（原本六個，`tags.count` 改成現算後少一個） |
 
 ### 路由表
 
@@ -122,9 +114,9 @@
       新增 `BLOG_BASE_URL`（線上必填，只准 https、不能帶路徑／query／fragment；本機預設 `http://localhost:<PORT>`，http 也行）
       與 `BLOG_BUILD_TAG`（預設 `dev`）。站名、簡介、作者、導覽、社群連結寫在程式裡（改版時直接改），`Config.Site` 就是 `view.Site`。
       `internal/config` 有單元測試；還沒把 `cfg.Site` 交給公開頁面 handler（2A.5）
-- [ ] 2A.2　`internal/store` — Firestore client 與 CRUD（進度見 4.3 的表）
-      已完成：`PostStore` 的 Create、Get、List（後台，Go 端搜尋／排序／分頁）、Delete、SetPublished、Update、
-      GetPublishedBySlug、ListPublished、CountPublished（公開頁，Firestore 分頁）
+- [x] 2A.2　`internal/store` — Firestore client 與 CRUD（進度見 4.3 的表）
+      `PostStore`（後台：Create、Get、List、Delete、SetPublished、Update；公開：GetPublishedBySlug、ListPublished、CountPublished）、
+      `TagStore`、`ImageStore` 都完成。公開頁面還缺的查詢（上一篇／下一篇、相關文章、依標籤的日期清單）隨 2A.5 的各步補上
 - [x] 2A.3　`internal/markdown` — goldmark + chroma + bluemonday，產出 `html`/`toc`/`readingMin`/`hasCode`
       完成（2026-12-11）。`Render` 回傳 `Result{HTML, TOC, ReadingMin, HasCode}`：標題 id 保留中文並在同一篇內去重、
       h2/h3 後面加 `#` 錨點、chroma 只輸出 class（顏色在 `web/static/css/chroma.css`）、bluemonday 清洗。
@@ -136,9 +128,19 @@
       從標題產生的撞號自動加 `-2`、`-3`（截短保持 60 字內）。
       修改時（2026-10-15）：只有從沒發布過的文章能改（`publishedAt` 是 null），
       發布過的回 409 `slug_locked`，所以不需要 redirect。兩者都已用真的 Firestore 實測
-- [ ] 2A.5　`internal/handler/public.go` — 填 `view.*VM`
-      不分類型、不分標籤的 `ListPublished` 需要的 `posts_published` 索引已在 2026-10-15 補上並實測
-- [ ] 2A.6　`internal/cache` — 記憶體快取 + `Cache-Control`
+- [ ] 2A.5　`internal/handler/public.go` — 填 `view.*VM`（`NewPublicHandler(posts, tags, renderer, cfg.Site)`；產生 `PostSummary` 時要填 `Kind`）
+      不分類型、不分標籤的 `ListPublished` 需要的 `posts_published` 索引已在 2026-10-15 補上並實測。
+      做法：我先寫測試當規格（用假的 store 與假的 renderer，不解析 HTML），cindle 實作到全綠。分步：
+  - [x] ① `GET /posts/{slug}` 單篇頁（文章與筆記共用網址）（2026-12-12）。規格 `internal/handler/public_post_test.go`，
+        實作在 `internal/handler/public.go`（`Post`、`renderError`、`tagViews`、`createDetail`、`createMeta`）。不含上一篇／下一篇／相關文章；還沒接進 `main.go`
+  - [ ] ② 404／500 錯誤頁與其餘路由的 404 兜底、結尾斜線 301
+  - [ ] ③ `GET /posts`、`GET /notes` 列表與分頁（`BuildTimeline`）
+  - [ ] ④ `GET /` 首頁
+  - [ ] ⑤ `GET /tags`、`GET /tags/{slug}`
+  - [ ] ⑥ `GET /about`、`GET /search`（靜態殼）；關於頁內文放哪（寫死，或用一篇 `slug=about` 的文章）做到這步再決定
+  - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
+  - [ ] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
+- [ ] 2A.6　`internal/cache` — 記憶體快取 + `Cache-Control`　**【上線後】**
 - [x] 2A.7　`cmd/server/main.go` — 本機跑得起來
 
 ## Phase 2B — 視覺原型　`Claude`
@@ -150,32 +152,26 @@
 - [x] 2B.5　主題切換（無閃爍）
 - [x] 2B.6　`.prose` 內文樣式：程式碼、表格、引言、目錄
 - [x] 2B.7　響應式（手機兩列頁首、桌機浮動目錄）
-- [x] 2B.8　**cindle 確認風格與字型方案** — 風格通過；字型選 A
-- [ ] 2B.9　依回饋調整
+- [x] 2B.8　**cindle 確認風格與字型方案** — 風格通過；字型選 A（2026-12-10 已被時間線主題的字型取代，見 2B.9）
+- [ ] 2B.9　依回饋調整：**時間線主題**（2026-12-10 取代 2026-10-25 的 E／米色，評估過程見 [`DESIGN-SKILLS-EVAL.md`](DESIGN-SKILLS-EVAL.md) 最後一節）
+      設計：一條細線貫穿全站，日期寫在線外，實心方點＝文章、空心點＝筆記、間距＝相隔天數，最新一則與「現在」用玫瑰色，標題用黃色螢光筆。
+      不用照片、不用插畫。色票 plaster-rose（`#f6f0eb` / `#ebe0d9` / `#2c2325` / `#9a3c4c`）、螢光筆黃 `#f6e6a2`；
+      字型 Newsreader＋霞鶩文楷（標題）、Hanken Grotesk＋思源黑體（內文）、IBM Plex Mono（程式碼）。取捨：文章頁沒有目錄（細線上的標題節點取代它）、置頂不特別標示。
+      已完成（2026-12-10～11）：
+  - 首頁、列表、文章、關於、搜尋、404 已搬進正式模板（`web/templates`、`web/static/css/main.css`、`web/static/js/app.js`），含深色版
+  - view 層：`PostSummary.Kind`、`BuildTimeline`、`ListVM.Mixed()`，有測試
+  - 預覽伺服器的文章內文改用真的 `markdown.Render`（`cmd/preview/sample.md`）；程式碼高亮在 `web/static/css/chroma.css`，只有 `HasCode` 的文章才載入
+  - 已刪除：預覽的字型工具列、`/fonts` 頁、B／C／D 原型（含四張有署名義務的照片）；`/directions` 只剩時間線原型 T
+      還沒做：
+  - 標籤頁橫線版（每個標籤一條線）：後端要能一次給「每個標籤底下每則的發布日期」，參考演算法是 `cmd/preview/directions.go` 的 `buildLanes`；
+    現在標籤頁是「名稱＋數量」的簡單清單
+  - 後台（`web/admin`）套同一組色票
+  - 字型自架（5.7）：目前四個字型都從 Google Fonts 載入
+      已知不處理：taste-skill 檢查器（`consistency.mjs`）約 35 個 FAIL 全是官網規則與預覽假連結，不為了過關改設計；可近用性類的已清掉。
+      後端側的小問題見 2A.3
 
 ## Phase 3 — 接合　`一起`
 
-      **2026-12-10 改版方向取代 2026-10-25 的 E／米色**（見 [`DESIGN-SKILLS-EVAL.md`](DESIGN-SKILLS-EVAL.md) 最後一節）：
-      整站採「**時間線主題**」（預覽 `/directions/t`，四頁：首頁、列表 `/t/posts`、文章 `/t/post`、標籤 `/t/tags`）。
-      一條細線貫穿全站，日期寫在線外，實心方點＝文章、空心點＝筆記、間距＝相隔天數，最新一則與「現在」用玫瑰色，標題用黃色螢光筆。
-      **不用照片、不用插畫**（使用者說老照片像戰爭、手畫植物不好看）；首頁右側是純文字側欄，動畫只有載入時的細線、節點與螢光筆。
-      色票與字體由 taste-skill 2.5.1 發牌：**plaster-rose**（`#f6f0eb` / `#ebe0d9` / `#2c2325` / `#9a3c4c`）＋ **Newsreader**／Hanken Grotesk，
-      中文用霞鶩文楷（標題）與思源黑體（內文）；螢光筆黃 `#f6e6a2` 是保留的使用者偏好，不在發牌內。
-      **進度（2026-12-10）**：①**首頁、列表、文章三頁已搬進正式模板**（`web/templates`、`web/static/css/main.css`、`web/static/js/app.js`），
-      標籤頁先用「標籤名稱＋數量」的簡單清單，關於、搜尋、404 一併換了皮；**同時做了深色版**（從同一組色票往暗處推，原型沒有）。
-      view 層新增 `PostSummary.Kind`（`post`／`note`）、`BuildTimeline`（把文章與筆記依日期合併，算好相對時間、月份分隔、間距）、
-      `ListVM.Mixed()`，並有測試（`internal/view/timeline_test.go`、`render_test.go`）。
-      **後端接公開頁面 handler（2A.5）時要做的事**：產生 `PostSummary` 時填 `Kind`（沒填會當成文章）。
-      **真實 Markdown 預覽（2026-12-11）**：預覽的文章內文改用 `markdown.Render` 轉 `cmd/preview/sample.md`（所以看到的就是後台存檔後的真實輸出）；
-      程式碼高亮是 `web/static/css/chroma.css`（只有 `HasCode` 的文章才載入，淺深色共用一組變數，不用綠色）。
-      對照真實輸出發現的後端側問題：任務清單的核取方塊被 bluemonday 濾掉（`[x]` 與 `[ ]` 看起來一樣）、內文 `<img>` 還沒有寬高、標題錨點沒有 `aria-label`。
-      取捨：文章頁拿掉了目錄（細線上的標題節點取代它）、置頂（`Pinned`）在時間線上不特別標示。
-      **仍待辦**：標籤頁的橫線版（每個標籤一條線，每則一個點）——需要後端能一次給「每個標籤底下每一則的發布日期」，預覽用的演算法在
-      `cmd/preview/directions.go` 的 `buildLanes`；②後台（`web/admin`）要套同一組色票；③字型要自架（5.7）：Newsreader、Hanken Grotesk、霞鶩文楷、
-      思源黑體現在都是從 Google Fonts 載入；④預覽伺服器的字型工具列、`/fonts` 頁與早期的 B／C／D 原型（含四張有署名義務的總機照片）已在 2026-12-11 刪除，
-      `/directions` 只剩時間線原型 T，留著是因為標籤頁橫線版的參考實作還在裡面。
-      taste-skill 的檢查器（`consistency.mjs`）對這個設計還有約 35 個 FAIL，**全是官網規則**（首屏高度、每區要有視覺、h1 要寫產品類別、結尾行動呼籲、
-      兩欄邊距）與預覽假連結，不為了過關改設計；可近用性類（tap-size、focus-visible、text-contrast、off-viewport、hidden-content）已清掉。
 - [ ] 3.1　真資料接上模板
 - [ ] 3.2　修接縫問題
 - [ ] 3.3　跨瀏覽器與無障礙檢查
@@ -190,8 +186,8 @@
       後端只驗證、不縮圖；縮圖是後台在瀏覽器裡做，屬於 4.9
 - [x] 4.4b　`GET /images/*` 從私有 GCS bucket 串流　`cindle`（2026-11-24，規格見 API.md）
 - [x] 4.5　React 後台骨架（Vite + TS）　`Claude`　見 [`web/admin/`](../web/admin/)
-- [ ] 4.6　登入流程與 token 附加　`Claude`
-      程式碼完成；等 cindle 用真的 Google 帳號登入一次確認
+- [x] 4.6　登入流程與 token 附加　`Claude`
+      cindle 用真的 Google 帳號登入實測通過（2026-12-11）
 - [x] 4.7　文章 CRUD 介面　`Claude`　列表 / 新增 / 編輯 / 發布 / 刪除 / 標籤改名，
       已用假資料模式走過完整流程；真的資料要等對應的 API 寫完
 - [x] 4.8　CodeMirror 6 分割即時預覽　`Claude`（2026-12-10）
@@ -199,8 +195,8 @@
       右邊即時預覽，捲動跟著左邊；窄螢幕改成「編輯／預覽」切換。預覽用瀏覽器裡的 markdown-it＋DOMPurify，
       跟後端 goldmark 的細節會有出入（程式碼高亮、標題錨點、圖片寬高），所以只是近似。
       已用 `npm run dev:mock` 實測；還沒接真的 API 走過。圖片按鈕留給 4.9
-- [ ] 4.9　自動存草稿、圖片拖放　`Claude`
-- [ ] 4.10　後台 build 產物接到 Hosting `/admin`　`Claude`
+- [ ] 4.9　自動存草稿、圖片拖放　`Claude`（都要做）
+- [ ] 4.10　後台 build 產物接到 Hosting `/admin`　`Claude`　**【上線後】**
 
 ### 4.3 後台 API 進度
 
@@ -242,28 +238,25 @@
 - [x] Email/Password 登入方式已停用（2026-10-04 查 Identity Toolkit 設定確認）
 - 專案裡另有一個非白名單的 Google 帳號，是用來實測 403 的
 
-最早的管理帳號（`KyYz0RfQ...`）是在 Console 以 password 方式建立的，
-後來刪除，改成直接用 Google 登入建立現在這個帳號。過程中確認了一件事：
-用 Google 登入同 email 的 password 帳號時，Firebase 會把 provider 換成
-`google.com` 並保留原本的 UID。
+補充：用 Google 登入同 email 的 password 帳號時，Firebase 會把 provider 換成 `google.com` 並保留原本的 UID。
 
 ## Phase 5 — SEO 全套
 
 - [x] 5.1　每頁 title / description / canonical（模板端）
 - [x] 5.2　Open Graph + Twitter Card
 - [x] 5.3　JSON-LD `BlogPosting` / `BreadcrumbList` / `WebSite` / `Person`
-- [ ] 5.4　`sitemap.xml` + `robots.txt`　`cindle`
-- [ ] 5.5　Atom feed　`cindle`
-- [ ] 5.6　OG 圖自動產生　`cindle`（版型由 Claude 提供）
-- [ ] 5.7　字型自架 + subset + preload　`Claude`
-- [ ] 5.8　Lighthouse 調校（目標 SEO 100 / Perf 95+）　`Claude`
-- [ ] 5.9　站內搜尋（`search-index.json` + MiniSearch）　`兩邊`
+- [ ] 5.4　`sitemap.xml` + `robots.txt`　`cindle`　**【上線前】**
+- [ ] 5.5　Atom feed　`cindle`　**【上線後】**
+- [ ] 5.6　OG 圖自動產生　`cindle`（版型由 Claude 提供）　**【上線後】**
+- [ ] 5.7　字型自架 + subset + preload　`Claude`　**【上線前】**（cindle 不熟，由 Claude 做，做完再講解）
+- [ ] 5.8　Lighthouse 調校（目標 SEO 100 / Perf 95+）　`Claude`　**【上線前】**（同上）
+- [ ] 5.9　站內搜尋（`search-index.json` + MiniSearch）　`兩邊`　**【上線後】**
 
 ## Phase 6 — 部署
 
-- [ ] 6.1　多階段 Dockerfile（distroless，目標 < 20MB）
-- [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）
-- [ ] 6.3　`firebase.json` rewrite 設定
+- [ ] 6.1　多階段 Dockerfile（distroless，目標 < 20MB）　**【上線前】**
+- [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
+- [ ] 6.3　`firebase.json` rewrite 設定　**【上線前】**
 - [ ] 6.4　自訂網域 + SSL
 - [ ] 6.4b　把 `cindle.dev` 加進 Firebase 的**授權網域**
       （Authentication → 設定 → 授權網域）。漏了的話正式站的登入會被擋。
@@ -278,39 +271,34 @@
 
 ## Phase 7 — 之後
 
-留言（giscus）、文章系列、three.js 模型、Analytics、閱讀進度條。
+留言（giscus）、文章系列、three.js 模型、Analytics、閱讀進度條。上線後有空再做，沒有先後順序。
 
 ---
 
-## 目前狀態
+## 目前狀態（2026-12-11）
 
-Phase 0、1、2B 完成。Phase 4 的登入與 middleware、後台 React（4.5、4.7）完成。
-後台 API 完成 11 支（全部 12 支只剩快取失效）：文章 5 支（`POST /api/posts`、`GET /api/posts/{id}`、`GET /api/posts`、`DELETE /api/posts/{id}`、
-`POST /api/posts/{id}/publish`）皆已用真的 Firestore 實測；`PATCH /api/posts/{id}` 完成一般欄位（連帶動作待補）；
-標籤 3 支（`GET`、`POST /api/tags`、`PUT /api/tags/{slug}`）與文章的 `tagSlugs` 檢查在 2026-10-26 完成，
-單元測試與模擬器測試都通過，還沒用 `api_test.http` 對真的 Firestore 跑。圖片 2 支：`POST /api/uploads`（2026-10-31）與 `GET /images/{path...}`（2026-11-24），
-store 用假的 GCS server 寫了單元測試，兩支都已對真的 bucket 跑過（`api_test.http` 14～16b）。handler 外層掛了 `Recover`，panic 會回 500 而不是切斷連線。2026-10-24 Go 升到 1.27.3（修掉 1.27.1 的 13 個可呼叫標準庫漏洞）、`golang.org/x/net` 升到 v0.60.0（修掉同一批 HTTP/2 漏洞），govulncheck 0 個可呼叫漏洞。
+**完成**：Phase 0（除 0.8、0.9）、Phase 1、2B（除 2B.9 的幾項）、登入與 middleware、後台 React（4.5、4.7、4.8）。
+後端 2A.1～2A.4、2A.7 完成：config（含 `view.Site`）、store、markdown、slug、本機 server。
+後台 API 11 支完成（見 4.3 的表），只剩 `POST /api/cache/purge`，它要清公開頁面的快取，所以排在公開頁面之後。
 
-後台 API 只剩 `POST /api/cache/purge`，它要清的是公開頁面的快取，所以排在公開頁面之後。
+**週末上線的最小集合**：2A.5 公開頁面 → 5.4 sitemap／robots → Phase 6 部署（6.1～6.3）。
+**上線前也要做（Claude 主導）**：0.8 裝 `firebase-tools`、5.7 字型自架、5.8 Lighthouse。
+**上線後**：2A.6 快取與 purge、5.5 feed、5.6 OG 圖、5.9 搜尋、4.10 後台掛 `/admin`、買網域（0.9、6.4）、Phase 7。
 
 下一步（cindle，後端）：
-1. 2A.5 公開頁面 handler（用 `cfg.Site`；產生 `PostSummary` 時要填 `Kind`）
-2. 5.4 `sitemap.xml` + `robots.txt`、Phase 6 部署（上線前）
-3. 2A.6 `internal/cache` → `POST /api/cache/purge` → PATCH 的失效快取（上線後）
+1. 2A.5 公開頁面 handler，分步見 2A.5（第一步的規格測試已寫好）
+2. 5.4 `sitemap.xml` + `robots.txt`、Phase 6 部署
+3. 2A.6 `internal/cache` → `POST /api/cache/purge` → PATCH 的失效快取
 
-同時可以做（Claude，前端）：4.6 真實登入走一遍、4.9 圖片拖放（上傳與讀圖都通了）、
-2B.9 剩下的：標籤頁橫線版、後台套色票、字型自架。
+同時可以做（Claude，前端）：4.9 自動存草稿與圖片拖放、2B.9 剩下的三項、5.7／5.8。
 
 還沒對真的 Firestore 跑過的：標籤那幾則（2b、11b、12～13d），第 12 則會順便確認 `CountPublished` 要不要另外建索引。
 沒有刪除圖片的 API（2026-11-24 決定先不做）：沒被引用的圖存著幾乎不花錢，
 真的要清再寫一支 dry-run 優先的清理腳本，掃文章的引用、只刪放超過 N 天的。
-`tags.count` 改用聚合查詢即時算，寫入的 API 都不用維護它（見 4.3 表下方的說明）。
 
-自動化測試（2026-10-15）：`internal/handler` 用假的 store 測每個端點的驗證、錯誤對應與回應格式；
-`internal/store` 跑在 Firestore 模擬器上（沒有模擬器時自動略過）。`make` 列出所有測試指令。
-把這陣子實際踩過的 17 個 bug 一個個放回去，每個都會讓測試失敗。新的 API 寫完時，照同樣的方式補測試。
-
-待確認：4.6 的真實 Google 登入還沒在後台實際走過一次（`npm run dev` + Go server）。
+自動化測試：`internal/handler` 用假的 store 測每個端點的驗證、錯誤對應與回應格式；
+`internal/store` 跑在 Firestore 模擬器上（沒有模擬器時自動略過）；`internal/markdown`、`internal/config` 是純單元測試。`make` 列出所有測試指令。
+新功能的做法：先寫測試當規格，再實作到全綠。
 
 注意：Cloud Run 目前跑的還是佔位的 `hello` image，blog server 要到 Phase 6 才部署。
 
@@ -321,7 +309,6 @@ BLOG_DEV=1 go run ./cmd/preview
 ```
 
 `BLOG_DEV=1` 會讓模板每次請求重新讀取，改完存檔重新整理就看得到，不用重啟。
-右下角的工具列可以切換字型方案（A/B/C/D）與明暗主題。
 
 後台（`http://localhost:5173/admin/`）：
 

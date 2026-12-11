@@ -103,6 +103,7 @@ type Crumb struct {
 // 刻意不包含文章內文，列表頁不應該把全文撈出來。
 type PostSummary struct {
 	Slug        string // URL 片段，例 "why-i-chose-go"，不含斜線
+	Kind        string // KindPost 或 KindNote；留空視為文章。時間線用它決定實心點或空心點
 	Title       string
 	Summary     string // 摘要；後端可從內文前 N 字自動產生
 	Cover       *Image // 封面圖，可為 nil
@@ -111,6 +112,15 @@ type PostSummary struct {
 	ReadingMin  int  // 預估閱讀分鐘數，後端算好（中文 ÷350、英文 ÷220 字/分）
 	Pinned      bool // 置頂
 }
+
+// 文章的種類，值與 store 的 kind 欄位相同。
+const (
+	KindPost = "post"
+	KindNote = "note"
+)
+
+// IsNote 回報這一則是不是知識庫的筆記（空字串與 "post" 都算文章）。
+func (p PostSummary) IsNote() bool { return p.Kind == KindNote }
 
 // PostDetail 是單篇文章頁的完整資料。
 type PostDetail struct {
@@ -185,6 +195,19 @@ type ListVM struct {
 	Posts       []PostSummary
 	Pagination  Pagination
 	ActiveTag   *Tag // 標籤頁才填，用來高亮
+}
+
+// Mixed 回報這一頁同時有文章與筆記。只有混合時模板才顯示「依種類篩選」。
+func (v ListVM) Mixed() bool {
+	var post, note bool
+	for _, p := range v.Posts {
+		if p.IsNote() {
+			note = true
+		} else {
+			post = true
+		}
+	}
+	return post && note
 }
 
 // PostVM → pages/post.gohtml　　路由 GET /posts/{slug}

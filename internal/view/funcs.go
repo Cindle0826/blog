@@ -30,6 +30,15 @@ func buildFuncMap(site Site) htmltmpl.FuncMap {
 		"isoDate":   isoDate,
 		"humanDate": func(t time.Time) string { return humanDate(site.Lang, t) },
 		"year":      func() int { return time.Now().Year() },
+		"now":       time.Now,
+		"shortDate": shortDate,
+		"ymd":       ymd,
+
+		// ── 時間線 ───────────────────────────────
+		// 把文章與筆記依日期合併成一條線：{{ range timeline .RecentPosts .RecentNotes }}
+		"timeline": func(lists ...[]PostSummary) []TimelineEntry {
+			return BuildTimeline(time.Now(), site.Lang, lists...)
+		},
 
 		// ── 雜項 ─────────────────────────────────
 		"dict": dict,
@@ -113,6 +122,12 @@ func joinTags(tags []Tag) string {
 // isoDate 輸出 RFC3339，給 <time datetime="..."> 與 JSON-LD 用。
 // 搜尋引擎讀的是這個，不是給人看的那個格式。
 func isoDate(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// shortDate 輸出時間線左側的「月.日」，例 "12.04"。
+func shortDate(t time.Time) string { return t.Local().Format("01.02") }
+
+// ymd 輸出「年.月.日」，例 "2026.12.04"，文章標頭的發布日期用。
+func ymd(t time.Time) string { return t.Local().Format("2006.01.02") }
 
 // humanDate 輸出給人看的日期，依站台語系切換格式。
 func humanDate(lang string, t time.Time) string {

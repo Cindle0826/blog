@@ -133,7 +133,8 @@
       做法：我先寫測試當規格（用假的 store 與假的 renderer，不解析 HTML），cindle 實作到全綠。分步：
   - [x] ① `GET /posts/{slug}` 單篇頁（文章與筆記共用網址）（2026-12-12）。規格 `internal/handler/public_post_test.go`，
         實作在 `internal/handler/public.go`（`Post`、`renderError`、`tagViews`、`createDetail`、`createMeta`）。不含上一篇／下一篇／相關文章；還沒接進 `main.go`
-  - [ ] ② 404／500 錯誤頁與其餘路由的 404 兜底、結尾斜線 301
+  - [x] ② 其餘網址的 404 兜底（`NotFound`，之後註冊成 `GET /`）與結尾斜線 301（2026-12-12）。
+        保留 query；擋掉 `//` 與 `\` 開頭的開放轉址；404 設 `no-store`。規格 `public_notfound_test.go`
   - [ ] ③ `GET /posts`、`GET /notes` 列表與分頁（`BuildTimeline`）
   - [ ] ④ `GET /` 首頁
   - [ ] ⑤ `GET /tags`、`GET /tags/{slug}`

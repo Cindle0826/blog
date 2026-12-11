@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"cindle.dev/blog/internal/httpx"
 	"cindle.dev/blog/internal/store"
 	"cindle.dev/blog/internal/view"
+)
+
+const (
+	NotFoundMsg    = "這個頁面不存在，或是已經被我搬走了。"
+	ServerErrorMsg = "伺服器出了點問題，請稍後再試。"
 )
 
 type publicPosts interface {
@@ -42,24 +48,24 @@ func NewPublicHandler(posts publicPosts, tags publicTags, r pageRenderer, site v
 func (h *PublicHandler) Post(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if !store.ValidSlug(slug) {
-		h.renderError(w, http.StatusNotFound, "這個頁面不存在，或是已經被我搬走了。")
+		h.renderError(w, http.StatusNotFound, NotFoundMsg)
 		return
 	}
 
 	post, err := h.posts.GetPublishedBySlug(r.Context(), slug)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			h.renderError(w, http.StatusNotFound, "這個頁面不存在，或是已經被我搬走了。")
+			h.renderError(w, http.StatusNotFound, NotFoundMsg)
 			return
 		}
-		h.renderError(w, http.StatusInternalServerError, "伺服器出了點問題，請稍後再試。")
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
 		return
 	}
 
 	allTags, err := h.tags.List(r.Context())
 	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, "伺服器出了點問題，請稍後再試。")
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
 		return
 	}
@@ -68,7 +74,7 @@ func (h *PublicHandler) Post(w http.ResponseWriter, r *http.Request) {
 
 	detail, err := createDetail(post, tags)
 	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, "伺服器出了點問題，請稍後再試。")
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
 		return
 	}
@@ -83,7 +89,7 @@ func (h *PublicHandler) Post(w http.ResponseWriter, r *http.Request) {
 
 	err = h.r.Render(w, http.StatusOK, "post", vm)
 	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, "伺服器出了點問題，請稍後再試。")
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
 		return
 	}
@@ -226,4 +232,29 @@ func createDetail(post *store.Post, tags []view.Tag) (view.PostDetail, error) {
 	}
 
 	return detail, nil
+}
+
+func (h *PublicHandler) NotFound(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	// 判斷結尾是不是 /
+	if len(p) > 1 && strings.HasSuffix(p, "/") {
+		// 去除 /
+		p = strings.TrimRight(p, "/")
+
+		// 防止駭客仿冒路由 //evil.com/ 與判斷 \evil.com/
+		if strings.HasPrefix(p, "//") || strings.Contains(p, "\\") {
+			w.Header().Set("Cache-Control", "no-store")
+			h.renderError(w, http.StatusNotFound, NotFoundMsg)
+			return
+		}
+
+		if r.URL.RawQuery != "" {
+			p += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, p, http.StatusMovedPermanently)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	h.renderError(w, http.StatusNotFound, NotFoundMsg)
 }

@@ -31,12 +31,13 @@ type Post struct {
 	Title    string `firestore:"title"`
 	Summary  string `firestore:"summary"`
 	Markdown string `firestore:"markdown"`
-	HTML     string `firestore:"html"`
 
+	HTML       string    `firestore:"html"`
 	TOC        []TOCItem `firestore:"toc"`
 	ReadingMin int       `firestore:"readingMin"`
 	HasCode    bool      `firestore:"hasCode"`
-	TagSlugs   []string  `firestore:"tagSlugs"`
+
+	TagSlugs []string `firestore:"tagSlugs"`
 
 	Cover  *Image `firestore:"cover"` // 指標，沒封面就是 nil
 	Pinned bool   `firestore:"pinned"`
@@ -70,6 +71,13 @@ type PostStore struct {
 	client *firestore.Client
 }
 
+type Rendered struct {
+	HTML       string    `firestore:"html"`
+	TOC        []TOCItem `firestore:"toc"`
+	ReadingMin int       `firestore:"readingMin"`
+	HasCode    bool      `firestore:"hasCode"`
+}
+
 type PostPatch struct {
 	Title       *string
 	Kind        *string
@@ -80,6 +88,7 @@ type PostPatch struct {
 	Pinned      *bool
 	Cover       *Image
 	RemoveCover bool
+	Rendered    *Rendered
 }
 
 func NewPostStore(client *firestore.Client) *PostStore {
@@ -445,7 +454,15 @@ func (p *PostStore) Update(ctx context.Context, id string, patch PostPatch) (*Po
 		ups = append(ups, firestore.Update{Path: "cover", Value: *patch.Cover})
 	}
 
-	// TODO(2A.3): Markdown 有改時，重算 html、toc、readingMin、hasCode
+	if patch.Rendered != nil {
+		ups = append(ups,
+			firestore.Update{Path: "html", Value: patch.Rendered.HTML},
+			firestore.Update{Path: "toc", Value: patch.Rendered.TOC},
+			firestore.Update{Path: "readingMin", Value: patch.Rendered.ReadingMin},
+			firestore.Update{Path: "hasCode", Value: patch.Rendered.HasCode},
+		)
+	}
+
 	// TODO(2A.4): 支援改 slug（唯一性檢查 + 寫 redirects）
 
 	ref := p.client.Collection(postsCollection).Doc(id)

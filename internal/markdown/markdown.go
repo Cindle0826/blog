@@ -57,6 +57,7 @@ func newPolicy() *bluemonday.Policy {
 	return p
 }
 
+// Render Markdown render to html
 func Render(src string) (Result, error) {
 	b := []byte(src)
 
@@ -73,12 +74,14 @@ func Render(src string) (Result, error) {
 
 	var plain strings.Builder
 
+	// 因為要搜集 TOC 所以才需要走訪整個 AST 語法樹
 	err := ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 
 		switch v := n.(type) {
+		// 判斷 ``` 或是 "    " 都代表程式碼區塊
 		case *ast.FencedCodeBlock, *ast.CodeBlock:
 			hasCode = true
 			return ast.WalkSkipChildren, nil // 不要走進程式碼裡面
@@ -88,14 +91,17 @@ func Render(src string) (Result, error) {
 				// 取 id、取文字、append 到 toc
 				idVal, _ := v.AttributeString("id")
 				id := string(idVal.([]byte))
+				// 將 Node 大綱放進 TOC
 				toc = append(toc, store.TOCItem{Level: v.Level, Text: headingText(v, b), Anchor: id})
 
+				// 建立 html 錨點連結
 				a := ast.NewLink()
 				a.Destination = []byte("#" + id)
 				a.SetAttributeString("class", []byte("anchor"))
 				a.AppendChild(a, ast.NewString([]byte("#")))
 				v.AppendChild(v, a)
 			}
+		// 非標題的都當作文字放入放入至
 		case *ast.Text:
 			plain.Write(v.Segment.Value(b))
 			plain.WriteByte(' ')

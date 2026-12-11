@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"cindle.dev/blog/internal/httpx"
+	"cindle.dev/blog/internal/markdown"
 	"cindle.dev/blog/internal/store"
 )
 
@@ -148,6 +149,19 @@ func (p *PostHandler) Create(w http.ResponseWriter, r *http.Request) {
 			"標籤不存在："+strings.Join(missing, "、"))
 		return
 	}
+
+	res, err := markdown.Render(req.Markdown)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "Markdown 渲染 HTML 失敗")
+		httpx.WriteErrLog("伺服器回應失敗", "Create", "[posts_handler] errMsg", err)
+		return
+	}
+
+	// 放入 markdown 渲染後產出物
+	post.HTML = res.HTML
+	post.TOC = res.TOC
+	post.ReadingMin = res.ReadingMin
+	post.HasCode = res.HasCode
 
 	cp, err := p.repo.Create(r.Context(), post)
 	if err != nil {
@@ -370,6 +384,22 @@ func (p *PostHandler) Update(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid_request",
 				"標籤不存在："+strings.Join(missing, "、"))
 			return
+		}
+	}
+
+	if patch.Markdown != nil {
+		res, err := markdown.Render(*patch.Markdown)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", "markdown 渲染 html 有誤")
+			httpx.WriteErrLog("伺服器回應失敗", "Update", "[posts_handler] errMsg", err)
+			return
+		}
+
+		patch.Rendered = &store.Rendered{
+			HTML:       res.HTML,
+			TOC:        res.TOC,
+			ReadingMin: res.ReadingMin,
+			HasCode:    res.HasCode,
 		}
 	}
 

@@ -2,8 +2,16 @@ package config
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"strings"
+
+	"cindle.dev/blog/internal/view"
+)
+
+const (
+	iconGithub = "github"
+	iconEmail  = "email"
 )
 
 type Config struct {
@@ -12,6 +20,7 @@ type Config struct {
 	Firestore Firestore
 	GCS       GCS
 	Dev       bool
+	Site      view.Site
 }
 
 type Server struct {
@@ -53,6 +62,44 @@ func Load() (Config, error) {
 			ImageBucketName: GetEnvOr("BLOG_UPLOADS_BUCKET", ""),
 		},
 		Dev: os.Getenv("BLOG_DEV") == "1",
+		Site: view.Site{
+			BaseURL:  strings.TrimSpace(GetEnvOr("BLOG_BASE_URL", "")),
+			BuildTag: GetEnvOr("BLOG_BUILD_TAG", "dev"),
+			Name:     "Cindle",
+			Tagline:  "同一個坑，我踩過兩次。",
+			Lang:     "zh-Hant",
+			Author: view.Author{
+				Name:   "Cindle",
+				Bio:    "後端與 SRE 工程師，主要寫 Go 與 Kubernetes。把踩過的坑寫下來，免得再踩一次",
+				Avatar: "/static/img/avatar.svg",
+				Email:  "",
+			},
+			Nav: []view.NavItem{
+				{
+					Label: "文章",
+					Href:  "/posts",
+				},
+				{
+					Label: "知識庫",
+					Href:  "/notes",
+				},
+				{
+					Label: "標籤",
+					Href:  "/tags",
+				},
+				{
+					Label: "關於",
+					Href:  "/about",
+				},
+			},
+			Social: []view.SocialLink{
+				{
+					Label: "Github",
+					Href:  "https://github.com/Cindle0826",
+					Icon:  iconGithub,
+				},
+			},
+		},
 	}
 
 	if cfg.Firebase.ProjectID == "" {
@@ -68,6 +115,44 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.Firebase.AdminUIDs = admins
+
+	if cfg.Site.BaseURL == "" {
+		if cfg.Dev {
+			cfg.Site.BaseURL = "http://localhost:" + cfg.Server.Port
+		} else {
+			return Config{}, errors.New("BLOG_BASE_URL 未設定")
+		}
+	}
+	cfg.Site.BaseURL = strings.TrimRight(cfg.Site.BaseURL, "/")
+
+	u, err := url.Parse(cfg.Site.BaseURL)
+	if err != nil {
+		return Config{}, err
+	}
+
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return Config{}, errors.New("BLOG_BASE_URL url 必須為 http 或 https")
+	}
+
+	if u.Host == "" {
+		return Config{}, errors.New("BLOG_BASE_URL host 不可為空")
+	}
+
+	if u.Scheme == "http" && !cfg.Dev {
+		return Config{}, errors.New("BLOG_BASE_URL 線上模式下 domain 不可為 http")
+	}
+
+	if u.Path != "" {
+		return Config{}, errors.New("BLOG_BASE_URL path 不可攜帶路徑")
+	}
+
+	if u.RawQuery != "" {
+		return Config{}, errors.New("BLOG_BASE_URL query 不可攜帶參數")
+	}
+
+	if u.Fragment != "" {
+		return Config{}, errors.New("BLOG_BASE_URL fragment 必須為空")
+	}
 
 	// 設了這個變數，Admin SDK 就完全跳過簽章驗證（auth/token_verifier.go:172）。
 	// 本機是功能，線上等於認證機制不存在，所以在這裡擋掉。

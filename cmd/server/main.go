@@ -105,7 +105,7 @@ func main() {
 	handler = h.Logger(handler)
 
 	addr := ":" + cfg.Server.Port
-	slog.Info("Server Running ...", "port", addr)
+	slog.Info("Server Running ...", "addr", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("server failed to start", "err", err)
 		os.Exit(1)

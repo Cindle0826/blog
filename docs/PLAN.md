@@ -117,15 +117,20 @@
 > 契約② 的每個端點都有對應的請求與斷言，做到哪就有幾則變綠。
 > Firestore 的 Go 寫法對照見 [`FIRESTORE-GO.md`](FIRESTORE-GO.md)。
 
-- [ ] 2A.1　`internal/config` — 從環境變數組出 `view.Site`
-      已讀 `GOOGLE_CLOUD_PROJECT`、`ADMIN_UIDS`、`BLOG_UPLOADS_BUCKET`、`BLOG_DEV` 與模擬器防呆（前三個沒設就不啟動）；
-      還沒讀 `BLOG_BASE_URL`，也還沒組 `view.Site`
+- [x] 2A.1　`internal/config` — 從環境變數組出 `view.Site`
+      完成（2026-12-11）。已讀 `GOOGLE_CLOUD_PROJECT`、`ADMIN_UIDS`、`BLOG_UPLOADS_BUCKET`、`BLOG_DEV` 與模擬器防呆（前三個沒設就不啟動）；
+      新增 `BLOG_BASE_URL`（線上必填，只准 https、不能帶路徑／query／fragment；本機預設 `http://localhost:<PORT>`，http 也行）
+      與 `BLOG_BUILD_TAG`（預設 `dev`）。站名、簡介、作者、導覽、社群連結寫在程式裡（改版時直接改），`Config.Site` 就是 `view.Site`。
+      `internal/config` 有單元測試；還沒把 `cfg.Site` 交給公開頁面 handler（2A.5）
 - [ ] 2A.2　`internal/store` — Firestore client 與 CRUD（進度見 4.3 的表）
       已完成：`PostStore` 的 Create、Get、List（後台，Go 端搜尋／排序／分頁）、Delete、SetPublished、Update、
       GetPublishedBySlug、ListPublished、CountPublished（公開頁，Firestore 分頁）
-- [ ] 2A.3　`internal/markdown` — goldmark + chroma + bluemonday，產出 `html`/`toc`/`readingMin`
-      內文 `<img>` 的寬高從 GCS 物件的 metadata 讀（`POST /api/uploads` 上傳時寫入，見 API.md）
-      目前 `Create` 存進去的 `html` 是空的，公開頁面要等這一項
+- [x] 2A.3　`internal/markdown` — goldmark + chroma + bluemonday，產出 `html`/`toc`/`readingMin`/`hasCode`
+      完成（2026-12-11）。`Render` 回傳 `Result{HTML, TOC, ReadingMin, HasCode}`：標題 id 保留中文並在同一篇內去重、
+      h2/h3 後面加 `#` 錨點、chroma 只輸出 class（顏色在 `web/static/css/chroma.css`）、bluemonday 清洗。
+      `Create` 每次渲染；`Update` 只在 `markdown` 有改時渲染，結果放在 `PostPatch.Rendered`，清空內文也會重算。
+      還沒做的小項目：內文 `<img>` 沒有寬高（要用 `ImageStore.Stat` 讀 GCS metadata）、
+      任務清單的勾選框被 bluemonday 濾掉、`#` 錨點沒有 `aria-label`
 - [x] 2A.4　slug 產生與唯一性檢查
       建立時（2026-10-15）：`resolveSlug` 依 slug 來源分兩條路——使用者填的撞號回 409，
       從標題產生的撞號自動加 `-2`、`-3`（截短保持 60 字內）。
@@ -189,7 +194,11 @@
       程式碼完成；等 cindle 用真的 Google 帳號登入一次確認
 - [x] 4.7　文章 CRUD 介面　`Claude`　列表 / 新增 / 編輯 / 發布 / 刪除 / 標籤改名，
       已用假資料模式走過完整流程；真的資料要等對應的 API 寫完
-- [ ] 4.8　CodeMirror 6 分割即時預覽　`Claude`
+- [x] 4.8　CodeMirror 6 分割即時預覽　`Claude`（2026-12-10）
+      左邊 CodeMirror 寫 Markdown，上方工具列（H2／H3、粗體、斜體、行內碼、程式碼區塊、連結、引言、清單、編號、表格），
+      右邊即時預覽，捲動跟著左邊；窄螢幕改成「編輯／預覽」切換。預覽用瀏覽器裡的 markdown-it＋DOMPurify，
+      跟後端 goldmark 的細節會有出入（程式碼高亮、標題錨點、圖片寬高），所以只是近似。
+      已用 `npm run dev:mock` 實測；還沒接真的 API 走過。圖片按鈕留給 4.9
 - [ ] 4.9　自動存草稿、圖片拖放　`Claude`
 - [ ] 4.10　後台 build 產物接到 Hosting `/admin`　`Claude`
 
@@ -204,7 +213,7 @@
 | `GET /api/posts` | ✅ | ✅ | 5、5b、5c | 分頁在 Go 做，原因寫在 `PostStore.List` 的註解。`status`、`kind` 傳 `all` 都當成不過濾 |
 | `DELETE /api/posts/{id}` | ✅ | ✅ | 18、19 | 用 `firestore.Exists` 讓不存在的文件回 NotFound，不然 Firestore 會當成功 |
 | `POST /api/posts/{id}/publish` | ✅ | ✅ | 7、8 | 退回草稿不清 `publishedAt`；寫完重新 Get 再回傳，見下方說明 |
-| `PATCH /api/posts/{id}` | 🟡 | 🟡 | 6 | 一般欄位（title、kind、summary、markdown、tagSlugs、pinned、cover）完成並實測。slug 可改（只限沒發布過的）。還差：重算 html/toc（等 2A.3）、失效快取（等 2A.6） |
+| `PATCH /api/posts/{id}` | 🟡 | 🟡 | 6 | 一般欄位（title、kind、summary、markdown、tagSlugs、pinned、cover）完成並實測。slug 可改（只限沒發布過的）。markdown 有改時會重算 html、toc、readingMin、hasCode（2A.3，2026-12-11）。還差：失效快取（等 2A.6） |
 | `GET /api/tags` | ✅ | ✅ | 12 | count 由 handler 呼叫 `PostStore.CountPublished` 現算。**還沒對真的 Firestore 跑過**：第 12 則會順便確認這個查詢要不要另外建索引（模擬器不檢查索引） |
 | `POST /api/tags` | ✅ | ✅ | 2b、12b、12c、12d | 用 `Create`，已存在回 409 |
 | `PUT /api/tags/{slug}` | ✅ | ✅ | 13、13b | 不存在回 404，不會建立；格式檢查在 `TagStore.Get` |
@@ -285,12 +294,11 @@ store 用假的 GCS server 寫了單元測試，兩支都已對真的 bucket 跑
 後台 API 只剩 `POST /api/cache/purge`，它要清的是公開頁面的快取，所以排在公開頁面之後。
 
 下一步（cindle，後端）：
-1. 2A.3 `internal/markdown`——做完回頭補 PATCH 的 html/toc 重算；內文 `<img>` 寬高用 `ImageStore.Stat` 讀 metadata
-2. 2A.1 補讀 `BLOG_BASE_URL`、組 `view.Site`
-3. 2A.5 公開頁面 handler
-4. 2A.6 `internal/cache` → `POST /api/cache/purge` → PATCH 的失效快取
+1. 2A.5 公開頁面 handler（用 `cfg.Site`；產生 `PostSummary` 時要填 `Kind`）
+2. 5.4 `sitemap.xml` + `robots.txt`、Phase 6 部署（上線前）
+3. 2A.6 `internal/cache` → `POST /api/cache/purge` → PATCH 的失效快取（上線後）
 
-同時可以做（Claude，前端）：4.6 真實登入走一遍、4.9 圖片拖放（上傳與讀圖都通了）、4.8 即時預覽、
+同時可以做（Claude，前端）：4.6 真實登入走一遍、4.9 圖片拖放（上傳與讀圖都通了）、
 2B.9 剩下的：標籤頁橫線版、後台套色票、字型自架。
 
 還沒對真的 Firestore 跑過的：標籤那幾則（2b、11b、12～13d），第 12 則會順便確認 `CountPublished` 要不要另外建索引。

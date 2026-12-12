@@ -2,7 +2,9 @@ package handler
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"time"
 
@@ -13,11 +15,25 @@ func Logger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
+		// 去除 port
+		ip := r.RemoteAddr
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			ip = host
+		}
+
+		// 嘗試解析 Ipv4 不行就儲存 Ipv6
+		addr, err := netip.ParseAddr(ip)
+		if err != nil {
+			httpx.WriteErrLog("解析 IP 失敗", "Logger", "[middleware] errMsg", err)
+		} else {
+			ip = addr.Unmap().String()
+		}
+
 		next.ServeHTTP(w, r)
 		slog.Info("API Handle time",
 			"method", r.Method,
 			"url", r.URL.Path,
-			"ip", r.RemoteAddr,
+			"ip", ip,
 			"costs(MS)", time.Since(start).Milliseconds(),
 		)
 	})

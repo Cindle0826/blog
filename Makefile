@@ -9,7 +9,7 @@ ARGS ?=
 SHELL := /bin/zsh
 
 .DEFAULT_GOAL := help
-.PHONY: help test test-handler test-slug test-store
+.PHONY: help test test-handler test-slug test-store local-build
 
 help: ## 列出所有指令
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -24,3 +24,6 @@ test-slug: ## slug 與 ID 格式的單元測試（不需要資料庫）
 
 test-store: ## store 的測試：啟動 Firestore 模擬器 → 跑測試 → 關掉模擬器
 	./scripts/test-store.sh $(ARGS)
+
+local-build: ## 在本地 build docker image
+	docker build -f ./deploy/Dockerfile -t my-blog:latest .

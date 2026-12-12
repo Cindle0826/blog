@@ -1,0 +1,39 @@
+# docker build 會把整個目錄送給建置程序。這份清單的目的有兩個：
+# 1. 機密不能進 image 的任何一層（.env、金鑰）
+# 2. 沒用的東西不要送，建置才快、快取才不會因為無關檔案改動而失效
+
+# 版本控制與 IDE
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+
+# 機密
+.env
+.env.*
+!.env.example
+*.json.key
+service-account*.json
+http-client.private.env.json
+scripts/get-uid.config.js
+
+# 本機編譯出來的執行檔（根目錄的 /server，50MB 以上）
+/server
+/bin
+*.test
+*.out
+
+# 後台：build 產物走 Firebase Hosting，不由這個 image 送
+web/admin
+
+# 文件、測試腳本、基礎建設——執行檔用不到
+docs
+http_tests
+infrastruct_as_code
+scripts
+README.md
+Makefile
+firebase.json
+.firebaserc
+.firebase

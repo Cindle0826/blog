@@ -262,7 +262,11 @@
 
 ## Phase 6 — 部署
 
-- [ ] 6.1　多階段 Dockerfile（distroless，目標 < 20MB）　**【上線前】**
+- [x] 6.1　多階段 Dockerfile（distroless，目標 < 20MB）　**【上線前】**（2026-12-13，`deploy/Dockerfile`＋根目錄 `.dockerignore`）
+      `docker build -f deploy/Dockerfile --build-arg BUILD_TAG=$(git rev-parse --short HEAD) -t blog .`。amd64、`distroless/static-debian12:nonroot`；
+      未壓縮 62.7MB、**壓縮後 13.6MB**（Cloud Run 與 registry 看的是壓縮後）。`BUILD_TAG` 變成 `BLOG_BUILD_TAG`，靜態檔網址的 `?v=` 靠它換版。
+      已驗證：build 成功、以非 root 執行、缺 `GOOGLE_CLOUD_PROJECT` 時給出清楚的設定錯誤、補上後走到 Firebase 憑證那一步才停（Cloud Run 的服務帳號會提供，本機容器沒有）。
+      還沒驗證：容器內連 Firestore 跑完整請求（要在 Cloud Run 上看）
 - [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
 - [ ] 6.3　`firebase.json` rewrite 設定　**【上線前】**
 - [ ] 6.4　自訂網域 + SSL

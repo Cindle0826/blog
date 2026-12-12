@@ -12,6 +12,8 @@ import (
 	"cindle.dev/blog/internal/config"
 	h "cindle.dev/blog/internal/handler"
 	"cindle.dev/blog/internal/store"
+	"cindle.dev/blog/internal/view"
+	"cindle.dev/blog/web"
 	"cloud.google.com/go/storage"
 	"firebase.google.com/go/v4"
 
@@ -64,12 +66,19 @@ func main() {
 	postsRepo := store.NewPostStore(fsClient)
 	tagRepo := store.NewTagStore(fsClient)
 	imageRepo := store.NewImageStore(gcsClient, cfg.GCS.ImageBucketName)
+	renderRepo, err := view.NewRenderer(cfg.Site)
+	if err != nil {
+		slog.Error("初始化 render 失敗", "[main] errMsg", err.Error())
+		os.Exit(1)
+	}
 
 	// init handler
 	postsHandler := h.NewPostHandler(postsRepo, tagRepo)
 	tagHandler := h.NewTagHandler(tagRepo, postsRepo)
 	uploadHandler := h.NewUploadHandler(imageRepo)
 	imageHandler := h.NewImageHandler(imageRepo)
+	// page handler
+	publicHandler := h.NewPublicHandler(postsRepo, tagRepo, renderRepo, cfg.Site)
 
 	// init api handler
 	api := http.NewServeMux()
@@ -98,6 +107,13 @@ func main() {
 
 	// images
 	root.HandleFunc("GET /images/{path...}", imageHandler.Get)
+
+	// pages
+	public := http.NewServeMux()
+	publicHandler.Register(public)
+
+	root.Handle("GET /static/", h.StaticHandler(web.Static))
+	root.Handle("/", public)
 
 	// middleware
 	var handler http.Handler = root

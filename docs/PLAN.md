@@ -141,7 +141,7 @@
   - [x] ⑥ `GET /about`、`GET /search`（2026-12-12）。關於頁內文**寫在模板** `about.gohtml`（取 `Site.Author.Bio`，`html/template` 自動跳脫，所以 `AboutVM` 沒有 `HTML` 欄位）；
         搜尋頁 `NoIndex`。搜尋連結從導覽列移到站名旁、降級成小字。規格 `public_static_test.go`、跳脫測試在 `internal/view/render_test.go`
   - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
-  - [ ] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
+  - [x] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
 - [ ] 2A.6　`internal/cache` — 記憶體快取 + `Cache-Control`　**【上線後】**
 - [x] 2A.7　`cmd/server/main.go` — 本機跑得起來
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"sort"
 	"strconv"
@@ -49,6 +50,16 @@ type listConfig struct {
 	Desc    string
 	Crumbs  []view.Crumb
 	Active  *view.Tag
+}
+
+// http.ResponseWriter 這裡不是組合，而是直接嵌入，就是免去複寫需要實現的方法
+type cacheWriter struct {
+	http.ResponseWriter
+	value string
+}
+
+type NoDirFS struct {
+	fs fs.FS
 }
 
 type PublicHandler struct {
@@ -583,6 +594,54 @@ func (h *PublicHandler) Search(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+func (h *PublicHandler) Register(mux *http.ServeMux) {
+
+	mux.HandleFunc("GET /{$}", cached("public, s-maxage=600", h.Home))
+	mux.HandleFunc("GET /posts", cached("public, s-maxage=600", h.Posts))
+	mux.HandleFunc("GET /notes", cached("public, s-maxage=600", h.Notes))
+
+	mux.HandleFunc("GET /posts/{slug}", cached("public, s-maxage=3600", h.Post))
+	mux.HandleFunc("GET /tags", cached("public, s-maxage=3600", h.Tags))
+	mux.HandleFunc("GET /tags/{slug}", cached("public, s-maxage=3600", h.TagPage))
+
+	mux.HandleFunc("GET /about", cached("public, s-maxage=86400", h.About))
+	mux.HandleFunc("GET /search", cached("public, s-maxage=86400", h.Search))
+
+	// 都找不到就會到 NotFound
+	mux.HandleFunc("GET /", h.NotFound)
+}
+
+// WriteHeader 刻意去實現 ResponseWriter，複寫原始 Header 撰寫
+func (c *cacheWriter) WriteHeader(code int) {
+	switch code {
+	case 200:
+		c.Header().Set("Cache-Control", c.value)
+	default:
+		c.Header().Set("Cache-Control", "no-store")
+	}
+	c.ResponseWriter.WriteHeader(code)
+}
+
+// Open 處理靜態檔案，不允許請求整個目錄
+func (n *NoDirFS) Open(name string) (fs.File, error) {
+	f, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+
+	if fi.IsDir() {
+		_ = f.Close()
+		return nil, fs.ErrNotExist
+	}
+
+	return f, nil
+}
+
 func tagViews(slugs []string, all []store.Tag) []view.Tag {
 	names := map[string]string{}
 	for _, tag := range all {
@@ -701,4 +760,15 @@ func pageURL(path string, n int) string {
 		path = path + "?page=" + strconv.Itoa(n)
 	}
 	return path
+}
+
+func StaticHandler(fsys fs.FS) http.Handler {
+	files := &NoDirFS{fsys}
+	server := http.FileServerFS(files)
+
+	handler := cached("public, max-age=31536000, immutable", func(w http.ResponseWriter, r *http.Request) {
+		server.ServeHTTP(w, r)
+	})
+
+	return handler
 }

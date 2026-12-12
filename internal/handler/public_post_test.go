@@ -79,6 +79,10 @@ type fakePagePosts struct {
 	countByTag map[string]int          // 有設就依 tag 回；沒設就一律回 total
 	listCalls  []listCall              // 每一次 ListPublished 的參數
 	countCalls []listCall              // 每一次 CountPublished 的參數
+
+	// sitemap 用：ListAllPublished 回的東西
+	all    []store.Post
+	allErr error
 }
 
 type listCall struct {
@@ -102,6 +106,10 @@ func (f *fakePagePosts) CountPublished(_ context.Context, kind, tag string) (int
 		return f.countByTag[tag], nil
 	}
 	return f.total, f.countErr
+}
+
+func (f *fakePagePosts) ListAllPublished(context.Context) ([]store.Post, error) {
+	return f.all, f.allErr
 }
 
 func (f *fakePagePosts) GetPublishedBySlug(_ context.Context, slug string) (*store.Post, error) {

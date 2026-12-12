@@ -34,7 +34,8 @@ if [[ -z "$JAVA_HOME_FOR_EMULATOR" ]]; then
   exit 1
 fi
 
-if ! gcloud components list --filter="id:cloud-firestore-emulator" --format="value(state.name)" 2>/dev/null | grep -q Installed; then
+# 有新版可更新時，已安裝的元件狀態會變成 "Update Available"，不是 "Installed"，兩個都算已安裝
+if ! gcloud components list --filter="id:cloud-firestore-emulator" --format="value(state.name)" 2>/dev/null | grep -Eq 'Installed|Update Available'; then
   echo "還沒安裝模擬器：gcloud components install cloud-firestore-emulator" >&2
   exit 1
 fi

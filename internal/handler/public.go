@@ -2,10 +2,14 @@ package handler
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +36,7 @@ type publicPosts interface {
 	GetPublishedBySlug(ctx context.Context, slug string) (*store.Post, error)
 	ListPublished(ctx context.Context, kind, tag string, page, perPage int) ([]store.Post, error)
 	CountPublished(ctx context.Context, kind, tag string) (int, error)
+	ListAllPublished(ctx context.Context) ([]store.Post, error)
 }
 
 type publicTags interface {
@@ -60,6 +65,17 @@ type cacheWriter struct {
 
 type NoDirFS struct {
 	fs fs.FS
+}
+
+type sitemapURL struct {
+	Loc     string `xml:"loc"`
+	Lastmod string `xml:"lastmod,omitempty"` // 空字串就整個欄位不輸出
+}
+
+type sitemapSet struct {
+	XMLName xml.Name     `xml:"urlset"`
+	Xmlns   string       `xml:"xmlns,attr"` // attr：寫成屬性，不是子元素
+	URLs    []sitemapURL `xml:"url"`
 }
 
 type PublicHandler struct {
@@ -388,14 +404,14 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 	posts, err := h.posts.ListPublished(r.Context(), "post", "", 1, HomeRecent)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
 		return
 	}
 
 	notes, err := h.posts.ListPublished(r.Context(), "note", "", 1, HomeRecent)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
 		return
 	}
 
@@ -416,7 +432,7 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 	err = h.r.Render(w, http.StatusOK, "home", vm)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
 		return
 	}
 }
@@ -455,7 +471,7 @@ func (h *PublicHandler) Tags(w http.ResponseWriter, r *http.Request) {
 	err = h.r.Render(w, http.StatusOK, "tags", vm)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Tags", "[public_handler] errMsg", err)
 		return
 	}
 }
@@ -589,7 +605,87 @@ func (h *PublicHandler) Search(w http.ResponseWriter, _ *http.Request) {
 	err := h.r.Render(w, http.StatusOK, "search", vm)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "About", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Search", "[public_handler] errMsg", err)
+		return
+	}
+}
+
+func (h *PublicHandler) Robots(w http.ResponseWriter, _ *http.Request) {
+	text := `User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /search
+Sitemap: %s/sitemap.xml
+`
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	_, err := fmt.Fprintf(w, text, h.site.BaseURL)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "Robots", "[public_handler] errMsg", err)
+		return
+	}
+}
+
+func (h *PublicHandler) Sitemap(w http.ResponseWriter, r *http.Request) {
+	posts, err := h.posts.ListAllPublished(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "Sitemap", "[public_handler] errMsg", err)
+		return
+	}
+
+	var urls []sitemapURL
+
+	urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/"})
+	urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/posts"})
+	urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/notes"})
+	urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/tags"})
+	urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/about"})
+
+	used := map[string]bool{}
+	for _, post := range posts {
+		url := sitemapURL{
+			Loc:     h.site.BaseURL + "/posts/" + post.Slug,
+			Lastmod: post.UpdatedAt.UTC().Format("2006-01-02"),
+		}
+		urls = append(urls, url)
+		// 篩選出有在使用的 tags
+		for _, slug := range post.TagSlugs {
+			used[slug] = true
+		}
+	}
+
+	for _, slug := range slices.Sorted(maps.Keys(used)) {
+		urls = append(urls, sitemapURL{Loc: h.site.BaseURL + "/tags/" + slug})
+	}
+
+	set := sitemapSet{
+		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
+		URLs:  urls,
+	}
+
+	out, err := xml.Marshal(set)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+
+		httpx.WriteErrLog("伺服器回應失敗", "Sitemap", "[public_handler] errMsg", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	_, err = io.WriteString(w, xml.Header)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "Sitemap", "[public_handler] errMsg", err)
+		return
+	}
+
+	_, err = w.Write(out)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "Sitemap", "[public_handler] errMsg", err)
 		return
 	}
 }
@@ -606,6 +702,10 @@ func (h *PublicHandler) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /about", cached("public, s-maxage=86400", h.About))
 	mux.HandleFunc("GET /search", cached("public, s-maxage=86400", h.Search))
+
+	// Google 爬蟲會呼叫
+	mux.HandleFunc("GET /robots.txt", cached("public, s-maxage=86400", h.Robots))
+	mux.HandleFunc("GET /sitemap.xml", cached("public, s-maxage=3600", h.Sitemap))
 
 	// 都找不到就會到 NotFound
 	mux.HandleFunc("GET /", h.NotFound)

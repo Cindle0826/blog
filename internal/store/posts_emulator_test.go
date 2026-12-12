@@ -992,6 +992,60 @@ func TestCountPublished(t *testing.T) {
 	}
 }
 
+// ListAllPublished 給 sitemap（5.4）和之後的搜尋索引（5.9）用：
+// 所有已發佈的文章與筆記，不分頁，順序跟 ListPublished 一樣（publishedAt 新到舊，同時間 ID 大到小）。
+func TestListAllPublished(t *testing.T) {
+	t.Run("沒有文章", func(t *testing.T) {
+		s, _ := newTestStore(t)
+		got, err := s.ListAllPublished(ctx)
+		if err != nil || len(got) != 0 {
+			t.Errorf("得到 %v, %v，預期空的、nil", ids(got), err)
+		}
+	})
+
+	t.Run("文章與筆記都要，草稿不能出現", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seedList(t, c) // 已發佈：1（文章）、4（筆記）、5（文章）；2、3、6 是草稿
+		got, err := s.ListAllPublished(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{fakeID(5), fakeID(4), fakeID(1)}
+		if gotIDs := ids(got); !slices.Equal(gotIDs, want) {
+			t.Errorf("得到 %v\n預期 %v", gotIDs, want)
+		}
+		for _, p := range got {
+			if p.Status != "published" {
+				t.Errorf("%s 是 %s，不能出現草稿", p.ID, p.Status)
+			}
+			if p.Slug == "" {
+				t.Errorf("%s 沒有 slug（sitemap 要用）", p.ID)
+			}
+		}
+	})
+
+	t.Run("沒有分頁上限", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seedList(t, c)
+		// 再加 25 篇、發佈時間相同：排序要靠 ID 由大到小；數量超過任何一頁的大小
+		for i := 0; i < 25; i++ {
+			seed(t, c, fakeID(100+i), map[string]any{
+				"status": "published", "publishedAt": day(20), "updatedAt": day(20),
+			})
+		}
+		got, err := s.ListAllPublished(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 28 {
+			t.Fatalf("得到 %d 篇，預期 28（25 + 3）", len(got))
+		}
+		if got[0].ID != fakeID(124) || got[24].ID != fakeID(100) || got[25].ID != fakeID(5) {
+			t.Errorf("順序不對：頭 %s、第 25 個 %s、第 26 個 %s", got[0].ID, got[24].ID, got[25].ID)
+		}
+	})
+}
+
 // ── 小工具 ─────────────────────────────────────────────────
 
 // nextMillisecond 讓下一次寫入一定落在不同的毫秒。ServerTimestamp 只精確到毫秒，

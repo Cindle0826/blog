@@ -309,6 +309,29 @@ func (p *PostStore) ListPublished(ctx context.Context, kind, tag string, page, p
 	return posts, nil
 }
 
+func (p *PostStore) ListAllPublished(ctx context.Context) ([]Post, error) {
+	snaps, err := p.publishedQuery("", "").
+		OrderBy("publishedAt", firestore.Desc).
+		OrderBy(firestore.DocumentID, firestore.Desc).
+		Documents(ctx).GetAll()
+
+	if err != nil {
+		return nil, err
+	}
+
+	var posts []Post
+	for _, snap := range snaps {
+		var post Post
+		if err := snap.DataTo(&post); err != nil {
+			return nil, err
+		}
+		post.ID = snap.Ref.ID
+		posts = append(posts, post)
+	}
+
+	return posts, nil
+}
+
 func (p *PostStore) CountPublished(ctx context.Context, kind, tag string) (int, error) {
 	q := p.publishedQuery(kind, tag)
 	res, err := q.NewAggregationQuery().WithCount("n").Get(ctx)

@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"fmt"
+	"sort"
 	"strings"
 
 	"cindle.dev/blog/internal/markdown"
@@ -272,4 +273,41 @@ func fixturePost(site view.Site, slug string) view.PostVM {
 			Next:        &all[2],
 		},
 	}
+}
+
+// fixtureSearchIndex 是預覽用的 /search-index.json：用上面的文章與筆記組出來，
+// 同時當作 view.SearchIndexItem 的範例資料。內文刻意放一些只出現在內文的關鍵字，
+// 用來試「摘要沒命中時，從內文截一段」的行為。
+func fixtureSearchIndex() []view.SearchIndexItem {
+	bodies := map[string]string{
+		"cloud-run-cold-start":       "冷啟動的時間大致可以拆成三段：拉映像、啟動容器、執行 main。我把映像換成 distroless 之後，第一段從 600ms 降到 90ms；min-instances 設為 1 可以完全避開，但每個月多一筆固定費用。",
+		"firestore-cost-trap":        "第一個陷阱是沒有索引的複合查詢；第二個是 listener 在背景分頁一直重連；第三個是 offset 分頁，跳過的文件一樣算讀取。",
+		"go-http-timeouts":           "ReadHeaderTimeout 管讀完 request header 的時間，ReadTimeout 管整個 request，WriteTimeout 從 header 讀完開始算。context 的 deadline 是 handler 內部的事，跟連線層的 timeout 互不相干。",
+		"k8s-probe-misconfiguration": "readinessProbe 的 initialDelaySeconds 設成 0，應用程式還沒暖機就被判定為 not ready，流量全部打到剩下的 pod，連鎖重啟。",
+		"terraform-state-recovery":   "先備份 state，再用 terraform state list 看資源還在不在；用 import 把孤兒資源接回來，不要手動編輯 state 檔。",
+		"note-kubectl":               "kubectl get pods -o wide、kubectl logs -f --tail=100、kubectl rollout restart deployment/<name>。",
+		"note-go-concurrency":        "errgroup 適合一組任務任一失敗就全部取消；semaphore 限制同時執行的數量；worker pool 則是固定數量的 goroutine 從 channel 取工作。",
+		"note-sre-oncall":            "值班前確認通知管道、runbook 連結、最近一次部署的 rollback 指令。",
+	}
+	var out []view.SearchIndexItem
+	for _, group := range [][]view.PostSummary{fixturePosts(), fixtureNotes()} {
+		for _, p := range group {
+			kind := p.Kind
+			if kind == "" {
+				kind = view.KindPost
+			}
+			tags := make([]view.SearchIndexTag, 0, len(p.Tags))
+			for _, t := range p.Tags {
+				tags = append(tags, view.SearchIndexTag{Slug: t.Slug, Name: t.Name})
+			}
+			out = append(out, view.SearchIndexItem{
+				Slug: p.Slug, Kind: kind, Title: p.Title, Summary: p.Summary,
+				Tags: tags, Date: p.PublishedAt.UTC().Format("2006-01-02"),
+				ReadingMin: p.ReadingMin, Text: bodies[p.Slug],
+			})
+		}
+	}
+	// 跟真的索引一樣：新到舊
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
+	return out
 }

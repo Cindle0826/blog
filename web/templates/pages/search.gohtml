@@ -5,16 +5,19 @@
     <p class="tp-sub">搜尋完全在你的瀏覽器裡進行，不會送出任何查詢紀錄。</p>
   </header>
 
-  {{/* 搜尋由 js/search.js 接手：載入 /search-index.json 後用 MiniSearch 比對。
-       因為是純前端，這頁對 SEO 沒有價值，但保留一個乾淨的殼比較好。 */}}
+  {{/* 搜尋由 js/search.js 接手：載入 /search-index.json 後在瀏覽器裡比對。
+       因為是純前端，這頁對 SEO 沒有價值，但保留一個乾淨的殼比較好。
+       data-search-* 是 JS 的掛點：input 輸入、results 放結果、empty 放「找不到／出錯」、status 念「找到幾篇」，empty 念「找不到／出錯」（兩個都是 live region，一次只會有一個有內容）。 */}}
   <form class="search" role="search" onsubmit="return false">
     <label class="visually-hidden" for="q">搜尋文章</label>
-    <input id="q" class="search__input" type="search" placeholder="輸入關鍵字…"
+    <input id="q" class="search__input" type="search" name="q" placeholder="輸入關鍵字…"
            autocomplete="off" autofocus data-search-input>
   </form>
+  <p class="search__status" role="status" data-search-status></p>
+  <noscript><p class="empty">搜尋需要 JavaScript。</p></noscript>
 
   <ol class="t-list" data-search-results></ol>
-  <p class="empty" data-search-empty hidden>找不到符合的文章。</p>
+  <p class="empty" role="status" data-search-empty hidden>找不到符合的文章。</p>
 </main>
 {{ end }}
 

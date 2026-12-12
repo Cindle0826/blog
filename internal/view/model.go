@@ -230,11 +230,45 @@ type AboutVM struct {
 }
 
 // SearchVM → pages/search.gohtml　　路由 GET /search
-// 搜尋完全在瀏覽器端做（MiniSearch 讀 /search-index.json），
+// 搜尋完全在瀏覽器端做（js/search.js 讀 /search-index.json 後自己比對），
 // 所以這個 VM 幾乎是空的，只是提供一個有 SEO meta 的殼。
 type SearchVM struct {
 	Base
 }
+
+// SearchIndexItem 是 GET /search-index.json 回傳的 JSON 陣列裡的一筆（一篇已發佈的文章或筆記）。
+// js/search.js 讀這些欄位，JSON 欄位名是契約，改了要同步改 search.js（search_index_test.go 會擋）。
+//
+// 後端的工作：用 PostStore.ListAllPublished 取出全部已發佈文章，轉成 []SearchIndexItem，
+// Content-Type: application/json，順序照 ListAllPublished（新到舊）。沒有文章時回 []，不是 null。
+type SearchIndexItem struct {
+	Slug string `json:"slug"` // 網址是 /posts/{slug}，文章與筆記都一樣
+	Kind string `json:"kind"` // KindPost 或 KindNote（時間線用它決定實心點或空心點）
+
+	Title   string `json:"title"`
+	Summary string `json:"summary"` // 可為空字串
+
+	Tags []SearchIndexTag `json:"tags"` // 沒有標籤時回 []，不是 null
+
+	// 發佈日期，UTC，格式 2006-01-02（跟 sitemap 的 lastmod 同一個算法）。
+	Date       string `json:"date"`
+	ReadingMin int    `json:"readingMin"`
+
+	// 內文的純文字（去掉 HTML 標籤、連續空白壓成一個空格），只取前 SearchTextMax 個字（rune，不是 byte）。
+	// 搜尋會比對它，所以要是「讀者看到的字」，不要放 Markdown 原始碼或程式碼區塊之外的標記。
+	Text string `json:"text"`
+}
+
+// SearchIndexTag 是 SearchIndexItem 帶的標籤。
+type SearchIndexTag struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// SearchTextMax 是 SearchIndexItem.Text 的字數上限。
+// 為什麼要有上限：整份索引每次開搜尋頁都要下載，不截斷的話文章一多就是幾 MB。
+// 1500 字約等於一篇文章的前幾段，標題、摘要、標籤另外比對，不受這個上限影響。
+const SearchTextMax = 1500
 
 // ErrorVM → pages/error.gohtml　　404 / 500
 type ErrorVM struct {

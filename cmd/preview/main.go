@@ -15,6 +15,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -51,6 +52,10 @@ func main() {
 	mux.HandleFunc("GET /tags", page(r, "tags", func() any { return fixtureTags(site) }))
 	mux.HandleFunc("GET /about", page(r, "about", func() any { return fixtureAbout(site) }))
 	mux.HandleFunc("GET /search", page(r, "search", func() any { return fixtureSearch(site) }))
+	mux.HandleFunc("GET /search-index.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(fixtureSearchIndex())
+	})
 
 	// 改版方向並排比較頁，只有預覽伺服器有
 	registerDirections(mux, site)

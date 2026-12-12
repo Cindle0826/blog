@@ -35,6 +35,16 @@ type pageRenderer interface {
 	Render(w http.ResponseWriter, status int, page string, data any) error
 }
 
+type listConfig struct {
+	Kind    string
+	Tag     string
+	Path    string
+	Heading string
+	Desc    string
+	Crumbs  []view.Crumb
+	Active  *view.Tag
+}
+
 type PublicHandler struct {
 	posts publicPosts
 	tags  publicTags
@@ -195,14 +205,52 @@ func (h *PublicHandler) NotFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PublicHandler) Posts(w http.ResponseWriter, r *http.Request) {
-	h.listPage(w, r, "post", "/posts", "所有文章", "技術筆記、踩坑紀錄，還有一些雜念。")
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	cfg := listConfig{
+		Kind:    "post",
+		Path:    "/posts",
+		Heading: "所有文章",
+		Desc:    "技術筆記、踩坑紀錄，還有一些雜念。",
+		Crumbs: []view.Crumb{
+			{
+				Label: "所有文章",
+			},
+		},
+	}
+
+	h.listPage(w, r, cfg, tags)
 }
 
 func (h *PublicHandler) Notes(w http.ResponseWriter, r *http.Request) {
-	h.listPage(w, r, "note", "/notes", "知識庫", "整理過、會持續更新的長青內容。")
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	cfg := listConfig{
+		Kind:    "note",
+		Path:    "/notes",
+		Heading: "知識庫",
+		Desc:    "整理過、會持續更新的長青內容。",
+		Crumbs: []view.Crumb{
+			{
+				Label: "知識庫",
+			},
+		},
+	}
+
+	h.listPage(w, r, cfg, tags)
 }
 
-func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, path, heading, desc string) {
+func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, cfg listConfig, tags []store.Tag) {
 	b := r.URL.Query().Has("page")
 	p := r.URL.Query().Get("page")
 
@@ -222,11 +270,22 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, p
 		}
 	}
 
-	total, err := h.posts.CountPublished(r.Context(), kind, "")
+	total, err := h.posts.CountPublished(r.Context(), cfg.Kind, cfg.Tag)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
 		return
+	}
+
+	// 特別 case 如果是總數，且是標籤頁的話，如果返回 0 比代表沒有發佈過回傳 0
+	if total == 0 && cfg.Active != nil {
+		h.renderError(w, http.StatusNotFound, NotFoundMsg)
+		return
+	}
+
+	// 反之如果有找回文章的話，就要在當前的標籤上添加文章數目
+	if cfg.Active != nil {
+		cfg.Active.Count = total
 	}
 
 	totalPage := max((total+PerPage-1)/PerPage, 1)
@@ -236,14 +295,7 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, p
 		return
 	}
 
-	tags, err := h.tags.List(r.Context())
-	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
-		return
-	}
-
-	posts, err := h.posts.ListPublished(r.Context(), kind, "", page, PerPage)
+	posts, err := h.posts.ListPublished(r.Context(), cfg.Kind, cfg.Tag, page, PerPage)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
@@ -260,34 +312,31 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, p
 	prevUrl, nextUrl := "", ""
 
 	if page < totalPage {
-		nextUrl = pageURL(path, page+1)
+		nextUrl = pageURL(cfg.Path, page+1)
 	}
 	pagination.NextURL = nextUrl
 
 	if page > 1 {
-		prevUrl = pageURL(path, page-1)
+		prevUrl = pageURL(cfg.Path, page-1)
 	}
 	pagination.PrevURL = prevUrl
 
 	meta := view.Meta{
-		Title:       heading,
-		Description: desc,
-		Canonical:   h.site.BaseURL + pageURL(path, page),
+		Title:       cfg.Heading,
+		Description: cfg.Desc,
+		Canonical:   h.site.BaseURL + pageURL(cfg.Path, page),
 		OGType:      "website",
-		Breadcrumb: []view.Crumb{
-			{
-				Label: heading,
-			},
-		},
+		Breadcrumb:  cfg.Crumbs,
 	}
 
 	vm := view.ListVM{
 		Site:        h.site,
 		Meta:        meta,
-		Heading:     heading,
-		Description: desc,
+		Heading:     cfg.Heading,
+		Description: cfg.Desc,
 		Posts:       viewSummaries,
 		Pagination:  pagination,
+		ActiveTag:   cfg.Active,
 	}
 
 	err = h.r.Render(w, http.StatusOK, "list", vm)
@@ -303,44 +352,20 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 	tags, err := h.tags.List(r.Context())
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
 		return
 	}
 
-	var slugs []string
-	for _, tag := range tags {
-		slugs = append(slugs, tag.Slug)
+	ranked, err := h.rankedTags(r.Context(), tags)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
+		return
 	}
 
-	ts := tagViews(slugs, tags)
-
-	var top []view.Tag
-
-	// 挑選熱門 tag 前 8 個
-	for i := range ts {
-		n, err := h.posts.CountPublished(r.Context(), "", ts[i].Slug)
-		if err != nil {
-			h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-			httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
-			return
-		}
-		if n > 0 {
-			ts[i].Count = n
-			top = append(top, ts[i])
-		}
-	}
-
-	sort.SliceStable(top, func(a, b int) bool {
-		prev, curr := top[a], top[b]
-		if prev.Count > curr.Count {
-			return true
-		}
-		return false
-	})
-
-	topTags := top
-	if len(top) > 8 {
-		topTags = top[:8]
+	topTags := ranked
+	if len(ranked) > 8 {
+		topTags = ranked[:8]
 	}
 
 	posts, err := h.posts.ListPublished(r.Context(), "post", "", 1, 5)
@@ -377,6 +402,130 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
 		return
 	}
+}
+
+func (h *PublicHandler) Tags(w http.ResponseWriter, r *http.Request) {
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "Tags", "[public_handler] errMsg", err)
+		return
+	}
+
+	ranked, err := h.rankedTags(r.Context(), tags)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "Tags", "[public_handler] errMsg", err)
+		return
+	}
+
+	vm := view.TagIndexVM{
+		Site: h.site,
+		Meta: view.Meta{
+			Title:       "標籤",
+			Description: "依照主題找尋文章",
+			Canonical:   h.site.BaseURL + "/tags",
+			OGType:      "website",
+			Breadcrumb: []view.Crumb{
+				{
+					Label: "標籤",
+				},
+			},
+		},
+		Tags: ranked,
+	}
+
+	err = h.r.Render(w, http.StatusOK, "tags", vm)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
+		return
+	}
+}
+
+func (h *PublicHandler) TagPage(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if !store.ValidSlug(slug) {
+		h.renderError(w, http.StatusNotFound, NotFoundMsg)
+		return
+	}
+
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "TagPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	tagName, exists := slug, false
+	for _, tag := range tags {
+		if tag.Slug == slug {
+			exists = true
+			tagName = tag.Name
+		}
+	}
+
+	if !exists {
+		h.renderError(w, http.StatusNotFound, NotFoundMsg)
+		return
+	}
+
+	cfg := listConfig{
+		Kind:    "",
+		Tag:     slug,
+		Path:    "/tags/" + slug,
+		Heading: tagName,
+		Desc:    "紀錄踩過坑的，標籤總表。",
+		Crumbs: []view.Crumb{
+			{
+				Label: "標籤",
+				Href:  "/tags",
+			},
+			{
+				Label: tagName,
+			},
+		},
+		Active: &view.Tag{
+			Slug: slug,
+			Name: tagName,
+		},
+	}
+
+	h.listPage(w, r, cfg, tags)
+}
+
+func (h *PublicHandler) rankedTags(ctx context.Context, all []store.Tag) ([]view.Tag, error) {
+
+	var slugs []string
+	for _, tag := range all {
+		slugs = append(slugs, tag.Slug)
+	}
+
+	ts := tagViews(slugs, all)
+
+	var top []view.Tag
+
+	// 挑選熱門 tag 前 8 個
+	for i := range ts {
+		n, err := h.posts.CountPublished(ctx, "", ts[i].Slug)
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			ts[i].Count = n
+			top = append(top, ts[i])
+		}
+	}
+
+	sort.SliceStable(top, func(a, b int) bool {
+		prev, curr := top[a], top[b]
+		if prev.Count > curr.Count {
+			return true
+		}
+		return false
+	})
+
+	return top, nil
 }
 
 func tagViews(slugs []string, all []store.Tag) []view.Tag {

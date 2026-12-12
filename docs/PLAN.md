@@ -137,7 +137,7 @@
         保留 query；擋掉 `//` 與 `\` 開頭的開放轉址；404 設 `no-store`。規格 `public_notfound_test.go`
   - [x] ③ `GET /posts`、`GET /notes` 列表與分頁（每頁 10 則、頁碼超界 404；時間軸由模板的 `timeline` 處理）（2026-12-12）。
   - [x] ④ `GET /` 首頁（最新 5 篇文章、5 則筆記、熱門標籤最多 8 個；規格 `public_home_test.go`）（2026-12-12）。
-  - [ ] ⑤ `GET /tags`、`GET /tags/{slug}`
+  - [x] ⑤ `GET /tags`、`GET /tags/{slug}`（標籤不存在或 0 篇 → 404；共用 `listPage`/`listConfig`、`rankedTags`；規格 `public_tags_test.go`）（2026-12-12）。
   - [ ] ⑥ `GET /about`、`GET /search`（靜態殼）；關於頁內文放哪（寫死，或用一篇 `slug=about` 的文章）做到這步再決定
   - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
   - [ ] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）

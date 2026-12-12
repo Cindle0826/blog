@@ -65,6 +65,29 @@ type fakePagePosts struct {
 	post  *store.Post
 	err   error
 	slugs []string // 被查過的 slug
+
+	// 列表頁用
+	list     []store.Post
+	listErr  error
+	total    int
+	countErr error
+	listCall *listCall // 最近一次 ListPublished 的參數；沒被呼叫過是 nil
+	countArg *listCall // 最近一次 CountPublished 的參數
+}
+
+type listCall struct {
+	kind, tag string
+	page, per int
+}
+
+func (f *fakePagePosts) ListPublished(_ context.Context, kind, tag string, page, perPage int) ([]store.Post, error) {
+	f.listCall = &listCall{kind, tag, page, perPage}
+	return f.list, f.listErr
+}
+
+func (f *fakePagePosts) CountPublished(_ context.Context, kind, tag string) (int, error) {
+	f.countArg = &listCall{kind: kind, tag: tag}
+	return f.total, f.countErr
 }
 
 func (f *fakePagePosts) GetPublishedBySlug(_ context.Context, slug string) (*store.Post, error) {

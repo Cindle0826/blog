@@ -135,7 +135,7 @@
         實作在 `internal/handler/public.go`（`Post`、`renderError`、`tagViews`、`createDetail`、`createMeta`）。不含上一篇／下一篇／相關文章；還沒接進 `main.go`
   - [x] ② 其餘網址的 404 兜底（`NotFound`，之後註冊成 `GET /`）與結尾斜線 301（2026-12-12）。
         保留 query；擋掉 `//` 與 `\` 開頭的開放轉址；404 設 `no-store`。規格 `public_notfound_test.go`
-  - [ ] ③ `GET /posts`、`GET /notes` 列表與分頁（`BuildTimeline`）
+  - [x] ③ `GET /posts`、`GET /notes` 列表與分頁（每頁 10 則、頁碼超界 404；時間軸由模板的 `timeline` 處理）（2026-12-12）。
   - [ ] ④ `GET /` 首頁
   - [ ] ⑤ `GET /tags`、`GET /tags/{slug}`
   - [ ] ⑥ `GET /about`、`GET /search`（靜態殼）；關於頁內文放哪（寫死，或用一篇 `slug=about` 的文章）做到這步再決定

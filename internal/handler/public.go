@@ -3,7 +3,9 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,10 +17,13 @@ import (
 const (
 	NotFoundMsg    = "這個頁面不存在，或是已經被我搬走了。"
 	ServerErrorMsg = "伺服器出了點問題，請稍後再試。"
+	PerPage        = 10
 )
 
 type publicPosts interface {
 	GetPublishedBySlug(ctx context.Context, slug string) (*store.Post, error)
+	ListPublished(ctx context.Context, kind, tag string, page, perPage int) ([]store.Post, error)
+	CountPublished(ctx context.Context, kind, tag string) (int, error)
 }
 
 type publicTags interface {
@@ -163,6 +168,172 @@ func (h *PublicHandler) createMeta(detail view.PostDetail, slug string) view.Met
 	return meta
 }
 
+func (h *PublicHandler) NotFound(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	// 判斷結尾是不是 /
+	if len(p) > 1 && strings.HasSuffix(p, "/") {
+		// 去除 /
+		p = strings.TrimRight(p, "/")
+
+		// 防止駭客仿冒路由 //evil.com/ 與判斷 \evil.com/
+		if strings.HasPrefix(p, "//") || strings.Contains(p, "\\") {
+			w.Header().Set("Cache-Control", "no-store")
+			h.renderError(w, http.StatusNotFound, NotFoundMsg)
+			return
+		}
+
+		if r.URL.RawQuery != "" {
+			p += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, p, http.StatusMovedPermanently)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	h.renderError(w, http.StatusNotFound, NotFoundMsg)
+}
+
+func (h *PublicHandler) Posts(w http.ResponseWriter, r *http.Request) {
+	h.listPage(w, r, "post", "/posts", "所有文章", "技術筆記、踩坑紀錄，還有一些雜念。")
+}
+
+func (h *PublicHandler) Notes(w http.ResponseWriter, r *http.Request) {
+	h.listPage(w, r, "note", "/notes", "知識庫", "整理過、會持續更新的長青內容。")
+}
+
+func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, path, heading, desc string) {
+	b := r.URL.Query().Has("page")
+	p := r.URL.Query().Get("page")
+
+	// 沒帶 page 預設為 /posts or /notes 就是第一頁
+	page := 1
+	if b {
+		if len(p) == 0 {
+			h.renderError(w, http.StatusNotFound, NotFoundMsg)
+			return
+		}
+
+		var err error
+		page, err = strconv.Atoi(p)
+		if err != nil || page < 1 {
+			h.renderError(w, http.StatusNotFound, NotFoundMsg)
+			return
+		}
+	}
+
+	total, err := h.posts.CountPublished(r.Context(), kind, "")
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	totalPage := max((total+PerPage-1)/PerPage, 1)
+
+	if page > totalPage {
+		h.renderError(w, http.StatusNotFound, NotFoundMsg)
+		return
+	}
+
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	posts, err := h.posts.ListPublished(r.Context(), kind, "", page, PerPage)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	var viewSummaries []view.PostSummary
+
+	for _, post := range posts {
+
+		if post.PublishedAt == nil {
+			httpx.WriteErrLog(
+				"發布頁面缺少發佈時間",
+				"listPage",
+				"[public_handler] errMsg",
+				fmt.Errorf("發布時間缺少 id: %s", post.ID),
+			)
+			continue
+		}
+
+		summary := view.PostSummary{
+			Slug:       post.Slug,
+			Kind:       post.Kind,
+			Title:      post.Title,
+			Summary:    post.Summary,
+			Tags:       tagViews(post.TagSlugs, tags),
+			ReadingMin: post.ReadingMin,
+			Pinned:     post.Pinned,
+		}
+
+		summary.PublishedAt = *post.PublishedAt
+
+		if post.Cover != nil {
+			image := view.Image{
+				URL:    post.Cover.URL,
+				Alt:    post.Cover.Alt,
+				Width:  post.Cover.Width,
+				Height: post.Cover.Height,
+			}
+			summary.Cover = &image
+		}
+
+		viewSummaries = append(viewSummaries, summary)
+	}
+
+	pagination := view.Pagination{
+		Page:       page,
+		TotalPages: totalPage,
+	}
+
+	prevUrl, nextUrl := "", ""
+
+	if page < totalPage {
+		nextUrl = pageURL(path, page+1)
+	}
+	pagination.NextURL = nextUrl
+
+	if page > 1 {
+		prevUrl = pageURL(path, page-1)
+	}
+	pagination.PrevURL = prevUrl
+
+	meta := view.Meta{
+		Title:       heading,
+		Description: desc,
+		Canonical:   h.site.BaseURL + pageURL(path, page),
+		OGType:      "website",
+		Breadcrumb: []view.Crumb{
+			{
+				Label: heading,
+			},
+		},
+	}
+
+	vm := view.ListVM{
+		Site:        h.site,
+		Meta:        meta,
+		Heading:     heading,
+		Description: desc,
+		Posts:       viewSummaries,
+		Pagination:  pagination,
+	}
+
+	err = h.r.Render(w, http.StatusOK, "list", vm)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
+		return
+	}
+}
+
 func tagViews(slugs []string, all []store.Tag) []view.Tag {
 	names := map[string]string{}
 	for _, tag := range all {
@@ -234,27 +405,9 @@ func createDetail(post *store.Post, tags []view.Tag) (view.PostDetail, error) {
 	return detail, nil
 }
 
-func (h *PublicHandler) NotFound(w http.ResponseWriter, r *http.Request) {
-	p := r.URL.Path
-	// 判斷結尾是不是 /
-	if len(p) > 1 && strings.HasSuffix(p, "/") {
-		// 去除 /
-		p = strings.TrimRight(p, "/")
-
-		// 防止駭客仿冒路由 //evil.com/ 與判斷 \evil.com/
-		if strings.HasPrefix(p, "//") || strings.Contains(p, "\\") {
-			w.Header().Set("Cache-Control", "no-store")
-			h.renderError(w, http.StatusNotFound, NotFoundMsg)
-			return
-		}
-
-		if r.URL.RawQuery != "" {
-			p += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, p, http.StatusMovedPermanently)
-		return
+func pageURL(path string, n int) string {
+	if n > 1 {
+		path = path + "?page=" + strconv.Itoa(n)
 	}
-
-	w.Header().Set("Cache-Control", "no-store")
-	h.renderError(w, http.StatusNotFound, NotFoundMsg)
+	return path
 }

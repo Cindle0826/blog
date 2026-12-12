@@ -2,13 +2,16 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -610,6 +613,73 @@ func (h *PublicHandler) Search(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+func (h *PublicHandler) SearchIndex(w http.ResponseWriter, r *http.Request) {
+	posts, err := h.posts.ListAllPublished(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "SearchIndex", "[public_handler] errMsg", err)
+		return
+	}
+
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "SearchIndex", "[public_handler] errMsg", err)
+		return
+	}
+
+	names := make(map[string]string, len(tags))
+	for _, t := range tags {
+		names[t.Slug] = t.Name
+	}
+
+	// 防止 slice 沒有建立的時候 JSON 解析為 null
+	items := make([]view.SearchIndexItem, 0, len(posts))
+
+	for _, post := range posts {
+		itemTags := make([]view.SearchIndexTag, 0, len(post.TagSlugs))
+		for _, slug := range post.TagSlugs {
+			if name, exists := names[slug]; exists {
+				itemTag := view.SearchIndexTag{
+					Slug: slug,
+					Name: name,
+				}
+				itemTags = append(itemTags, itemTag)
+			}
+		}
+
+		kind := "post"
+		if len(strings.TrimSpace(post.Kind)) != 0 {
+			kind = post.Kind
+		}
+
+		item := view.SearchIndexItem{
+			Slug:       post.Slug,
+			Kind:       kind,
+			Title:      post.Title,
+			Summary:    post.Summary,
+			Tags:       itemTags,
+			ReadingMin: post.ReadingMin,
+			Text:       plainText(post.HTML, view.SearchTextMax),
+		}
+
+		if post.PublishedAt != nil {
+			item.Date = post.PublishedAt.UTC().Format("2006-01-02")
+		}
+
+		items = append(items, item)
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	err = json.NewEncoder(w).Encode(items)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "SearchIndex", "[public_handler] errMsg", err)
+		return
+	}
+}
+
 func (h *PublicHandler) Robots(w http.ResponseWriter, _ *http.Request) {
 	text := `User-agent: *
 Allow: /
@@ -706,6 +776,9 @@ func (h *PublicHandler) Register(mux *http.ServeMux) {
 	// Google 爬蟲會呼叫
 	mux.HandleFunc("GET /robots.txt", cached("public, s-maxage=86400", h.Robots))
 	mux.HandleFunc("GET /sitemap.xml", cached("public, s-maxage=3600", h.Sitemap))
+
+	// 搜尋功能，建立索引
+	mux.HandleFunc("GET /search-index.json", cached("public, s-maxage=3600", h.SearchIndex))
 
 	// 都找不到就會到 NotFound
 	mux.HandleFunc("GET /", h.NotFound)
@@ -871,4 +944,24 @@ func StaticHandler(fsys fs.FS) http.Handler {
 	})
 
 	return handler
+}
+
+// 區塊標籤的結束標籤與 <br>：換成空格，前後的字才不會黏在一起
+var blockTag = regexp.MustCompile(`(?i)</(p|h[1-6]|li|pre|blockquote|tr|div|ul|ol|table)>|<br\s*/?>`)
+
+// 其餘所有標籤：直接去掉，不留空格
+var anyTag = regexp.MustCompile(`<[^>]*>`)
+
+// plainText 把 HTML 轉成讀者看到的純文字，最多 max 個字。
+func plainText(s string, max int) string {
+	s = blockTag.ReplaceAllString(s, " ")
+	s = anyTag.ReplaceAllString(s, "")
+	s = html.UnescapeString(s) // 一定要在去標籤之後
+	s = strings.Join(strings.Fields(s), " ")
+
+	r := []rune(s)
+	if len(r) > max {
+		r = r[:max]
+	}
+	return string(r)
 }

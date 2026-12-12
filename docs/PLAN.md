@@ -247,12 +247,18 @@
 - [x] 5.1　每頁 title / description / canonical（模板端）
 - [x] 5.2　Open Graph + Twitter Card
 - [x] 5.3　JSON-LD `BlogPosting` / `BreadcrumbList` / `WebSite` / `Person`
-- [ ] 5.4　`sitemap.xml` + `robots.txt`　`cindle`　**【上線前】**
+- [x] 5.4　`sitemap.xml` + `robots.txt`　`cindle`　**【上線前】**
+  - [x] ① store：`PostStore.ListAllPublished(ctx)`（規格：`internal/store/posts_emulator_test.go` 的 `TestListAllPublished`，`make test-store`；5.9 搜尋索引也用它）
+  - [x] ② handler：`publicPosts` 介面加 `ListAllPublished`，寫 `Robots`、`Sitemap`（規格：`internal/handler/public_sitemap_test.go` 開頭的說明）
+  - [x] ③ `Register` 加 `GET /sitemap.xml`（`s-maxage=3600`）與 `GET /robots.txt`（`s-maxage=86400`）
 - [ ] 5.5　Atom feed　`cindle`　**【上線後】**
 - [ ] 5.6　OG 圖自動產生　`cindle`（版型由 Claude 提供）　**【上線後】**
 - [ ] 5.7　字型自架 + subset + preload　`Claude`　**【上線前】**（cindle 不熟，由 Claude 做，做完再講解）
 - [ ] 5.8　Lighthouse 調校（目標 SEO 100 / Perf 95+）　`Claude`　**【上線前】**（同上）
-- [ ] 5.9　站內搜尋（`search-index.json` + MiniSearch）　`兩邊`　**【上線後】**
+- [x] 5.9　站內搜尋（`/search-index.json` + `js/search.js`）　`兩邊`　**【上線前】**（2026-12-13 從上線後提前：不然導覽列的搜尋連結是打不了字的空頁）
+  - [x] ① 前端：`web/static/js/search.js`、`pages/search.gohtml`、預覽用的假索引（`cmd/preview`）　`Claude`（沒用 MiniSearch：它的斷詞器對中文無效，而且幾百篇文章用不到倒排索引，改成自己寫的「字串包含 + 欄位加權」比對）
+  - [x] ② 契約：`view.SearchIndexItem`（`internal/view/model.go`，欄位名由 `search_index_test.go` 鎖住）
+  - [x] ③ 後端：`PublicHandler.SearchIndex`，`GET /search-index.json`（`s-maxage=3600`）；用 `ListAllPublished`、標籤名稱要查標籤庫、內文要轉純文字並截 `view.SearchTextMax` 字　`cindle`（規格：`internal/handler/public_searchindex_test.go` 開頭的說明）
 
 ## Phase 6 — 部署
 
@@ -297,9 +303,9 @@
 後端 2A.1～2A.4、2A.7 完成：config（含 `view.Site`）、store、markdown、slug、本機 server。
 後台 API 11 支完成（見 4.3 的表），只剩 `POST /api/cache/purge`，它要清公開頁面的快取，所以排在公開頁面之後。
 
-**週末上線的最小集合**：2A.5 公開頁面 → 5.4 sitemap／robots → Phase 6 部署（6.1～6.3）。
+**週末上線的最小集合**：2A.5 公開頁面 → 5.4 sitemap／robots → 5.9 搜尋 → Phase 6 部署（6.1～6.3）。
 **上線前也要做（Claude 主導）**：0.8 裝 `firebase-tools`、5.7 字型自架、5.8 Lighthouse。
-**上線後**：2A.6 快取與 purge、5.5 feed、5.6 OG 圖、5.9 搜尋、4.10 後台掛 `/admin`、買網域（0.9、6.4）、Phase 7。
+**上線後**：2A.6 快取與 purge、5.5 feed、5.6 OG 圖、4.10 後台掛 `/admin`、買網域（0.9、6.4）、Phase 7。
 
 下一步（cindle，後端）：
 1. 2A.5 公開頁面 handler，分步見 2A.5（第一步的規格測試已寫好）

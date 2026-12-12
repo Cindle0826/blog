@@ -18,7 +18,7 @@ package handler
 // 每一篇：
 //   - Slug、Title、Summary、ReadingMin：原樣帶入
 //   - Kind：文章是 "post"、筆記是 "note"；store 的 Kind 是空字串時當作 "post"（跟列表頁一樣）
-//   - Date：PublishedAt 換成 UTC 後的 2006-01-02（跟 sitemap 的 lastmod 同一個算法）；PublishedAt 是 nil 就是 ""
+//   - Date：PublishedAt 換成 view.SiteZone（台北時間）後的 2006-01-02，要跟列表頁顯示的日期是同一天；PublishedAt 是 nil 就是 ""
 //   - Tags：照文章 TagSlugs 的順序，每個 slug 去標籤庫（h.tags.List）找名稱，組成 {slug, name}；
 //     標籤庫找不到的 slug 略過（那個標籤頁是 404，前端不能連過去）；沒有標籤時是 []，不是 null
 //   - Text：把文章的 HTML 轉成「讀者看到的純文字」，最多 view.SearchTextMax 個字（rune，不是 byte）：
@@ -159,21 +159,27 @@ func TestSearchIndexTags(t *testing.T) {
 }
 
 func TestSearchIndexDate(t *testing.T) {
-	taipei := time.FixedZone("UTC+8", 8*3600)
-	late := time.Date(2026, 12, 12, 1, 0, 0, 0, taipei) // 換成 UTC 是 12/11
+	// UTC 的 12/12 20:00 是台北的 12/13 04:00：日期要是台北那天，不是 UTC 那天
+	utc := time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC)
+	// 台北的 12/12 01:00 換成 UTC 是 12/11；時間帶著什麼時區進來，結果都該一樣
+	taipei := time.Date(2026, 12, 12, 1, 0, 0, 0, view.SiteZone)
 	nilDate := siPost("nil", "")
 	nilDate.PublishedAt = nil
-	withTZ := siPost("tz", "")
-	withTZ.PublishedAt = &late
+	a, b := siPost("utc", ""), siPost("taipei", "")
+	a.PublishedAt = &utc
+	b.PublishedAt = &taipei
 
 	e := newPageEnv()
-	e.posts.all = []store.Post{withTZ, nilDate}
+	e.posts.all = []store.Post{a, b, nilDate}
 	items, _ := e.searchIndex(t)
-	if items[0].Date != "2026-12-11" {
-		t.Errorf("Date = %q，預期 2026-12-11（換成 UTC 的日期）", items[0].Date)
+	if items[0].Date != "2026-12-13" {
+		t.Errorf("UTC 12/12 20:00 的 Date = %q，預期 2026-12-13（台北時間的日期）", items[0].Date)
 	}
-	if items[1].Date != "" {
-		t.Errorf("PublishedAt 是 nil 時 Date = %q，預期空字串", items[1].Date)
+	if items[1].Date != "2026-12-12" {
+		t.Errorf("台北 12/12 01:00 的 Date = %q，預期 2026-12-12", items[1].Date)
+	}
+	if items[2].Date != "" {
+		t.Errorf("PublishedAt 是 nil 時 Date = %q，預期空字串", items[2].Date)
 	}
 }
 

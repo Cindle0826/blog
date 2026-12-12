@@ -29,7 +29,7 @@ func buildFuncMap(site Site) htmltmpl.FuncMap {
 		// ── 時間 ─────────────────────────────────
 		"isoDate":   isoDate,
 		"humanDate": func(t time.Time) string { return humanDate(site.Lang, t) },
-		"year":      func() int { return time.Now().Year() },
+		"year":      func() int { return time.Now().In(SiteZone).Year() },
 		"now":       time.Now,
 		"shortDate": shortDate,
 		"ymd":       ymd,
@@ -119,19 +119,29 @@ func joinTags(tags []Tag) string {
 	return strings.Join(names, ", ")
 }
 
+// SiteZone 是網站顯示日期用的時區。
+//
+// 為什麼不用 time.Local：Local 是「執行這個程式的機器」的時區。你的 Mac 是台北時間，
+// Cloud Run 是 UTC，同一篇凌晨 3 點發佈的文章，本機顯示 12.13、上線後變 12.12。
+// 固定一個時區，不管在哪台機器、哪個 CI 跑，頁面上的日期都一樣。
+//
+// 用 FixedZone 而不是 LoadLocation("Asia/Taipei")：台灣 1979 年起沒有日光節約時間，
+// 固定 +8 就等價，而且不用靠機器上有沒有時區資料庫（distroless 的 static 有，但不該賭）。
+var SiteZone = time.FixedZone("Asia/Taipei", 8*60*60)
+
 // isoDate 輸出 RFC3339，給 <time datetime="..."> 與 JSON-LD 用。
 // 搜尋引擎讀的是這個，不是給人看的那個格式。
 func isoDate(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // shortDate 輸出時間線左側的「月.日」，例 "12.04"。
-func shortDate(t time.Time) string { return t.Local().Format("01.02") }
+func shortDate(t time.Time) string { return t.In(SiteZone).Format("01.02") }
 
 // ymd 輸出「年.月.日」，例 "2026.12.04"，文章標頭的發布日期用。
-func ymd(t time.Time) string { return t.Local().Format("2006.01.02") }
+func ymd(t time.Time) string { return t.In(SiteZone).Format("2006.01.02") }
 
 // humanDate 輸出給人看的日期，依站台語系切換格式。
 func humanDate(lang string, t time.Time) string {
-	t = t.Local()
+	t = t.In(SiteZone)
 	if strings.HasPrefix(lang, "zh") {
 		return fmt.Sprintf("%d 年 %d 月 %d 日", t.Year(), int(t.Month()), t.Day())
 	}

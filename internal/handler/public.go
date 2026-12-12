@@ -648,7 +648,7 @@ func (h *PublicHandler) SearchIndex(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		kind := "post"
+		kind := view.KindPost
 		if len(strings.TrimSpace(post.Kind)) != 0 {
 			kind = post.Kind
 		}
@@ -664,7 +664,7 @@ func (h *PublicHandler) SearchIndex(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if post.PublishedAt != nil {
-			item.Date = post.PublishedAt.UTC().Format("2006-01-02")
+			item.Date = post.PublishedAt.In(view.SiteZone).Format("2006-01-02")
 		}
 
 		items = append(items, item)
@@ -739,7 +739,6 @@ func (h *PublicHandler) Sitemap(w http.ResponseWriter, r *http.Request) {
 	out, err := xml.Marshal(set)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
-
 		httpx.WriteErrLog("伺服器回應失敗", "Sitemap", "[public_handler] errMsg", err)
 		return
 	}

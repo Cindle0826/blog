@@ -6,7 +6,7 @@ import (
 )
 
 func at(y int, m time.Month, d int) time.Time {
-	return time.Date(y, m, d, 12, 0, 0, 0, time.Local)
+	return time.Date(y, m, d, 12, 0, 0, 0, SiteZone)
 }
 
 func TestBuildTimelineMergesAndSorts(t *testing.T) {

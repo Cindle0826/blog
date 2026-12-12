@@ -250,7 +250,8 @@ type SearchIndexItem struct {
 
 	Tags []SearchIndexTag `json:"tags"` // 沒有標籤時回 []，不是 null
 
-	// 發佈日期，UTC，格式 2006-01-02（跟 sitemap 的 lastmod 同一個算法）。
+	// 發佈日期，用 SiteZone（台北時間）換算，格式 2006-01-02。
+	// 要跟列表頁左邊顯示的「月.日」是同一天，所以不是 UTC。
 	Date       string `json:"date"`
 	ReadingMin int    `json:"readingMin"`
 

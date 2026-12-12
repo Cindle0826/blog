@@ -43,7 +43,7 @@ func BuildTimeline(now time.Time, lang string, lists ...[]PostSummary) []Timelin
 	out := make([]TimelineEntry, len(all))
 	today := dayNumber(now)
 	for i, p := range all {
-		t := p.PublishedAt.Local()
+		t := p.PublishedAt.In(SiteZone)
 		e := TimelineEntry{
 			PostSummary: p,
 			Ago:         agoText(lang, today-dayNumber(p.PublishedAt)),
@@ -54,7 +54,7 @@ func BuildTimeline(now time.Time, lang string, lists ...[]PostSummary) []Timelin
 		if i == 0 {
 			e.NewMonth = true
 		} else {
-			prev := all[i-1].PublishedAt.Local()
+			prev := all[i-1].PublishedAt.In(SiteZone)
 			e.NewMonth = prev.Year() != t.Year() || prev.Month() != t.Month()
 			gap := dayNumber(all[i-1].PublishedAt) - dayNumber(p.PublishedAt)
 			e.GapPx = min(max(gap*gapPerDay, gapMin), gapMax)
@@ -64,10 +64,10 @@ func BuildTimeline(now time.Time, lang string, lists ...[]PostSummary) []Timelin
 	return out
 }
 
-// dayNumber 回傳本地日期是 epoch 起算的第幾天。
+// dayNumber 回傳站台時區（SiteZone）的日期是 epoch 起算的第幾天。
 // 用「日曆日」而不是「經過的小時數」相減，跨日光節約時間也不會差一天。
 func dayNumber(t time.Time) int {
-	y, m, d := t.Local().Date()
+	y, m, d := t.In(SiteZone).Date()
 	return int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / 86400)
 }
 

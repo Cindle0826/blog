@@ -4,8 +4,11 @@
     <h1 class="tp-title"><mark>{{ .Meta.Title }}</mark></h1>
   </header>
 
+  {{- /* 內文直接寫在這裡。{{ }} 會自動跳脫，Bio 裡有 < > & 也不會弄壞頁面。 */}}
   <div class="prose">
-    {{ safeHTML .HTML }}
+    {{- with .Site.Author.Bio }}
+    <p>{{ . }}</p>
+    {{- end }}
   </div>
 </main>
 {{ end }}

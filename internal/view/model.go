@@ -223,9 +223,10 @@ type TagIndexVM struct {
 }
 
 // AboutVM → pages/about.gohtml　　路由 GET /about
+// 內文目前直接寫在模板裡（取 Site.Author.Bio，由 html/template 自動跳脫），所以這裡只有 Base。
+// 之後要改成後台可編輯，再加一個 HTML 欄位放清洗過的 Markdown 輸出。
 type AboutVM struct {
 	Base
-	HTML string // 關於頁內文，一樣是清洗過的 Markdown 輸出
 }
 
 // SearchVM → pages/search.gohtml　　路由 GET /search

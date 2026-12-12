@@ -1,12 +1,14 @@
 {{ define "header" }}
 <header class="site-header t-top">
-  <a class="t-mark" href="/">{{ .Site.Name }}</a>
+  <div class="t-brand">
+    <a class="t-mark" href="/">{{ .Site.Name }}</a>
+    <a class="nav__link t-search" href="/search">搜尋</a>
+  </div>
 
   <nav aria-label="主要導覽">
     {{- range .Site.Nav }}
     <a class="nav__link" href="{{ .Href }}">{{ .Label }}</a>
     {{- end }}
-    <a class="nav__link" href="/search">搜尋</a>
     <button class="t-theme" type="button" data-theme-toggle aria-label="切換深淺色主題">
       <span class="t-theme__to-dark">深色</span><span class="t-theme__to-light">淺色</span>
     </button>

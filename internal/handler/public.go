@@ -19,6 +19,12 @@ const (
 	NotFoundMsg    = "這個頁面不存在，或是已經被我搬走了。"
 	ServerErrorMsg = "伺服器出了點問題，請稍後再試。"
 	PerPage        = 10
+	HomeRecent     = 5
+	HomeTopTags    = 8
+	KindPost       = "post"
+	KindNote       = "note"
+	OGTypeWebsite  = "website"
+	OGTypeArticle  = "article"
 )
 
 type publicPosts interface {
@@ -157,7 +163,7 @@ func (h *PublicHandler) createMeta(detail view.PostDetail, slug string) view.Met
 		Title:       detail.Title,
 		Description: detail.Summary,
 		Canonical:   h.site.BaseURL + "/posts/" + slug,
-		OGType:      "article",
+		OGType:      OGTypeArticle,
 		Keywords:    tags,
 		Breadcrumb: []view.Crumb{
 			{
@@ -213,7 +219,7 @@ func (h *PublicHandler) Posts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := listConfig{
-		Kind:    "post",
+		Kind:    KindPost,
 		Path:    "/posts",
 		Heading: "所有文章",
 		Desc:    "技術筆記、踩坑紀錄，還有一些雜念。",
@@ -236,7 +242,7 @@ func (h *PublicHandler) Notes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := listConfig{
-		Kind:    "note",
+		Kind:    KindNote,
 		Path:    "/notes",
 		Heading: "知識庫",
 		Desc:    "整理過、會持續更新的長青內容。",
@@ -325,7 +331,7 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, cfg lis
 		Title:       cfg.Heading,
 		Description: cfg.Desc,
 		Canonical:   h.site.BaseURL + pageURL(cfg.Path, page),
-		OGType:      "website",
+		OGType:      OGTypeWebsite,
 		Breadcrumb:  cfg.Crumbs,
 	}
 
@@ -364,18 +370,18 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 	}
 
 	topTags := ranked
-	if len(ranked) > 8 {
-		topTags = ranked[:8]
+	if len(ranked) > HomeTopTags {
+		topTags = ranked[:HomeTopTags]
 	}
 
-	posts, err := h.posts.ListPublished(r.Context(), "post", "", 1, 5)
+	posts, err := h.posts.ListPublished(r.Context(), "post", "", 1, HomeRecent)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
 		return
 	}
 
-	notes, err := h.posts.ListPublished(r.Context(), "note", "", 1, 5)
+	notes, err := h.posts.ListPublished(r.Context(), "note", "", 1, HomeRecent)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
@@ -388,7 +394,7 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 			Title:       h.site.Name,
 			Description: h.site.Tagline,
 			Canonical:   h.site.BaseURL + "/",
-			OGType:      "website",
+			OGType:      OGTypeWebsite,
 		},
 		//Intro:,
 		RecentPosts: createSummary(posts, tags),
@@ -425,7 +431,7 @@ func (h *PublicHandler) Tags(w http.ResponseWriter, r *http.Request) {
 			Title:       "標籤",
 			Description: "依照主題找尋文章",
 			Canonical:   h.site.BaseURL + "/tags",
-			OGType:      "website",
+			OGType:      OGTypeWebsite,
 			Breadcrumb: []view.Crumb{
 				{
 					Label: "標籤",
@@ -526,6 +532,55 @@ func (h *PublicHandler) rankedTags(ctx context.Context, all []store.Tag) ([]view
 	})
 
 	return top, nil
+}
+
+func (h *PublicHandler) About(w http.ResponseWriter, _ *http.Request) {
+	vm := view.AboutVM{
+		Site: h.site,
+		Meta: view.Meta{
+			Title:       "關於",
+			Description: h.site.Tagline,
+			Canonical:   h.site.BaseURL + "/about",
+			OGType:      OGTypeWebsite,
+			Breadcrumb: []view.Crumb{
+				{
+					Label: "關於",
+				},
+			},
+		},
+	}
+
+	err := h.r.Render(w, http.StatusOK, "about", vm)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "About", "[public_handler] errMsg", err)
+		return
+	}
+}
+
+func (h *PublicHandler) Search(w http.ResponseWriter, _ *http.Request) {
+	vm := view.SearchVM{
+		Site: h.site,
+		Meta: view.Meta{
+			Title:       "搜尋",
+			Description: "在瀏覽器內搜尋所有文章",
+			Canonical:   h.site.BaseURL + "/search",
+			OGType:      OGTypeWebsite,
+			NoIndex:     true,
+			Breadcrumb: []view.Crumb{
+				{
+					Label: "搜尋",
+				},
+			},
+		},
+	}
+
+	err := h.r.Render(w, http.StatusOK, "search", vm)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "About", "[public_handler] errMsg", err)
+		return
+	}
 }
 
 func tagViews(slugs []string, all []store.Tag) []view.Tag {

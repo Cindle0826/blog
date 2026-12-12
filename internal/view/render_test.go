@@ -58,6 +58,42 @@ func TestRenderEmptyContent(t *testing.T) {
 	}
 }
 
+// 關於頁的內文直接取 Site.Author.Bio；Bio 裡的 HTML 符號要被跳脫，不能原樣輸出。
+func TestRenderAboutBioIsEscaped(t *testing.T) {
+	t.Setenv("BLOG_DEV", "")
+	site := testSite()
+	site.Author.Bio = `<script>alert(1)</script> & 我喜歡 Go <3`
+	r, err := NewRenderer(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if err := r.Render(w, 200, "about", AboutVM{Base: testBase(site)}); err != nil {
+		t.Fatal(err)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "<script>alert(1)") {
+		t.Error("Bio 裡的 <script> 沒有被跳脫")
+	}
+	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt; &amp; 我喜歡 Go &lt;3") {
+		t.Errorf("找不到跳脫後的 Bio：%s", body)
+	}
+}
+
+// 沒設簡介也不能炸。
+func TestRenderAboutWithoutBio(t *testing.T) {
+	t.Setenv("BLOG_DEV", "")
+	site := testSite()
+	r, err := NewRenderer(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if err := r.Render(w, 200, "about", AboutVM{Base: testBase(site)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRenderHomeTimeline(t *testing.T) {
 	t.Setenv("BLOG_DEV", "")
 	site := testSite()

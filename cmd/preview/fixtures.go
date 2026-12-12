@@ -196,10 +196,6 @@ func fixtureAbout(site view.Site) view.AboutVM {
 			Canonical:   site.BaseURL + "/about",
 			Breadcrumb:  []view.Crumb{{Label: "關於"}},
 		}),
-		HTML: `<p>後端與 SRE 工程師，人在台灣。</p>` +
-			`<p>平常的工作大概是：讓服務不要掛、掛了要知道、知道了要修得快。工具箱裡主要是 <code>Go</code>、<code>Kubernetes</code>、<code>Terraform</code>，再加上一堆用完即丟的 shell script。</p>` +
-			`<h2 id="why">為什麼寫這個 blog</h2>` +
-			`<p>因為同一個坑我踩過兩次。</p>`,
 	}
 }
 

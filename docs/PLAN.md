@@ -138,7 +138,8 @@
   - [x] ③ `GET /posts`、`GET /notes` 列表與分頁（每頁 10 則、頁碼超界 404；時間軸由模板的 `timeline` 處理）（2026-12-12）。
   - [x] ④ `GET /` 首頁（最新 5 篇文章、5 則筆記、熱門標籤最多 8 個；規格 `public_home_test.go`）（2026-12-12）。
   - [x] ⑤ `GET /tags`、`GET /tags/{slug}`（標籤不存在或 0 篇 → 404；共用 `listPage`/`listConfig`、`rankedTags`；規格 `public_tags_test.go`）（2026-12-12）。
-  - [ ] ⑥ `GET /about`、`GET /search`（靜態殼）；關於頁內文放哪（寫死，或用一篇 `slug=about` 的文章）做到這步再決定
+  - [x] ⑥ `GET /about`、`GET /search`（2026-12-12）。關於頁內文**寫在模板** `about.gohtml`（取 `Site.Author.Bio`，`html/template` 自動跳脫，所以 `AboutVM` 沒有 `HTML` 欄位）；
+        搜尋頁 `NoIndex`。搜尋連結從導覽列移到站名旁、降級成小字。規格 `public_static_test.go`、跳脫測試在 `internal/view/render_test.go`
   - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
   - [ ] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
 - [ ] 2A.6　`internal/cache` — 記憶體快取 + `Cache-Control`　**【上線後】**
@@ -273,6 +274,20 @@
 ## Phase 7 — 之後
 
 留言（giscus）、文章系列、three.js 模型、Analytics、閱讀進度條。上線後有空再做，沒有先後順序。
+
+### 上線後：把寫死的東西搬出來（2026-12-12 盤點）
+
+**目標（2026-12-12 cindle 提出）**：把這些參數搬進 Firestore（例如一份 `settings` 文件），上線後可以在線上直接改，不用重新部署。
+上線前不動，只有 A 的「命名常數」順手做。由小到大：
+
+| | 寫死了什麼 | 在哪 | 之後怎麼處理 |
+|---|---|---|---|
+| A | 首頁「最新 5 篇／5 則」、「熱門標籤 8 個」是裸數字；`"post"`／`"note"` 字串散在各處 | `public.go` | 命名成常數（`HomeRecent`、`HomeTopTags`、`KindPost`、`KindNote`）；零風險 |
+| B | 各頁標題、說明、麵包屑文字、錯誤頁標題與訊息；同一個字重複好幾處（「所有文章」2 次、「知識庫」3 次、「標籤」3 次） | `public.go` | 收進一個地方（一組常數或一個 struct），每個字只寫一次 |
+| C | 路徑字串 `/posts`、`/notes`、`/tags/`、`/about`、`/search`，handler、`config.go` 的導覽、模板裡各寫一份 | `public.go`、`config.go`、`web/templates` | 路徑函式（例如 `PostPath(slug)`），模板用同一組 |
+| D | 站名、一句話介紹、語言、作者名／簡介／頭像、導覽列、社群連結（GitHub 網址） | `config.go` 的字面值 | 存進 Firestore `settings`（後台提供編輯，或先用 Console 手改）；handler 讀設定要有記憶體快取，否則每個請求多一次讀取（2A.6 一起設計） |
+| E | 「關於」頁內文由 `Site.Author.Bio` 組出一段 `<p>`；首頁 `Intro` 留空 | `public.go`（About、Home） | 改成用 Markdown 寫、後台可編輯（要處理它不能出現在列表、時間線與 sitemap） |
+| F | 模板裡的介面文字（「搜尋」連結、「分鐘」、「文章／筆記」、分頁按鈕） | `web/templates` | 沒打算做多語系就留著，不算問題 |
 
 ---
 

@@ -73,6 +73,12 @@ type fakePagePosts struct {
 	countErr error
 	listCall *listCall // 最近一次 ListPublished 的參數；沒被呼叫過是 nil
 	countArg *listCall // 最近一次 CountPublished 的參數
+
+	// 首頁用：一次要查兩種 kind、還要逐個標籤計數，所以要分開記
+	listByKind map[string][]store.Post // 有設就依 kind 回；沒設就一律回 list
+	countByTag map[string]int          // 有設就依 tag 回；沒設就一律回 total
+	listCalls  []listCall              // 每一次 ListPublished 的參數
+	countCalls []listCall              // 每一次 CountPublished 的參數
 }
 
 type listCall struct {
@@ -82,11 +88,19 @@ type listCall struct {
 
 func (f *fakePagePosts) ListPublished(_ context.Context, kind, tag string, page, perPage int) ([]store.Post, error) {
 	f.listCall = &listCall{kind, tag, page, perPage}
+	f.listCalls = append(f.listCalls, *f.listCall)
+	if f.listByKind != nil && f.listErr == nil {
+		return f.listByKind[kind], nil
+	}
 	return f.list, f.listErr
 }
 
 func (f *fakePagePosts) CountPublished(_ context.Context, kind, tag string) (int, error) {
 	f.countArg = &listCall{kind: kind, tag: tag}
+	f.countCalls = append(f.countCalls, *f.countArg)
+	if f.countByTag != nil && f.countErr == nil {
+		return f.countByTag[tag], nil
+	}
 	return f.total, f.countErr
 }
 

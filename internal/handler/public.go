@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -249,44 +250,7 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, p
 		return
 	}
 
-	var viewSummaries []view.PostSummary
-
-	for _, post := range posts {
-
-		if post.PublishedAt == nil {
-			httpx.WriteErrLog(
-				"發布頁面缺少發佈時間",
-				"listPage",
-				"[public_handler] errMsg",
-				fmt.Errorf("發布時間缺少 id: %s", post.ID),
-			)
-			continue
-		}
-
-		summary := view.PostSummary{
-			Slug:       post.Slug,
-			Kind:       post.Kind,
-			Title:      post.Title,
-			Summary:    post.Summary,
-			Tags:       tagViews(post.TagSlugs, tags),
-			ReadingMin: post.ReadingMin,
-			Pinned:     post.Pinned,
-		}
-
-		summary.PublishedAt = *post.PublishedAt
-
-		if post.Cover != nil {
-			image := view.Image{
-				URL:    post.Cover.URL,
-				Alt:    post.Cover.Alt,
-				Width:  post.Cover.Width,
-				Height: post.Cover.Height,
-			}
-			summary.Cover = &image
-		}
-
-		viewSummaries = append(viewSummaries, summary)
-	}
+	var viewSummaries = createSummary(posts, tags)
 
 	pagination := view.Pagination{
 		Page:       page,
@@ -327,6 +291,87 @@ func (h *PublicHandler) listPage(w http.ResponseWriter, r *http.Request, kind, p
 	}
 
 	err = h.r.Render(w, http.StatusOK, "list", vm)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
+		return
+	}
+}
+
+func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
+
+	tags, err := h.tags.List(r.Context())
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	var slugs []string
+	for _, tag := range tags {
+		slugs = append(slugs, tag.Slug)
+	}
+
+	ts := tagViews(slugs, tags)
+
+	var top []view.Tag
+
+	// 挑選熱門 tag 前 8 個
+	for i := range ts {
+		n, err := h.posts.CountPublished(r.Context(), "", ts[i].Slug)
+		if err != nil {
+			h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+			httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+			return
+		}
+		if n > 0 {
+			ts[i].Count = n
+			top = append(top, ts[i])
+		}
+	}
+
+	sort.SliceStable(top, func(a, b int) bool {
+		prev, curr := top[a], top[b]
+		if prev.Count > curr.Count {
+			return true
+		}
+		return false
+	})
+
+	topTags := top
+	if len(top) > 8 {
+		topTags = top[:8]
+	}
+
+	posts, err := h.posts.ListPublished(r.Context(), "post", "", 1, 5)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	notes, err := h.posts.ListPublished(r.Context(), "note", "", 1, 5)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "listPage", "[public_handler] errMsg", err)
+		return
+	}
+
+	vm := view.HomeVM{
+		Site: h.site,
+		Meta: view.Meta{
+			Title:       h.site.Name,
+			Description: h.site.Tagline,
+			Canonical:   h.site.BaseURL + "/",
+			OGType:      "website",
+		},
+		//Intro:,
+		RecentPosts: createSummary(posts, tags),
+		RecentNotes: createSummary(notes, tags),
+		TopTags:     topTags,
+	}
+
+	err = h.r.Render(w, http.StatusOK, "home", vm)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
 		httpx.WriteErrLog("伺服器回應失敗", "listpage", "[public_handler] errMsg", err)
@@ -403,6 +448,48 @@ func createDetail(post *store.Post, tags []view.Tag) (view.PostDetail, error) {
 	}
 
 	return detail, nil
+}
+
+func createSummary(posts []store.Post, tags []store.Tag) []view.PostSummary {
+	var viewSummaries []view.PostSummary
+
+	for _, post := range posts {
+
+		if post.PublishedAt == nil {
+			httpx.WriteErrLog(
+				"發布頁面缺少發佈時間",
+				"createSummary",
+				"[public_handler] errMsg",
+				fmt.Errorf("發布時間缺少 id: %s", post.ID),
+			)
+			continue
+		}
+
+		summary := view.PostSummary{
+			Slug:       post.Slug,
+			Kind:       post.Kind,
+			Title:      post.Title,
+			Summary:    post.Summary,
+			Tags:       tagViews(post.TagSlugs, tags),
+			ReadingMin: post.ReadingMin,
+			Pinned:     post.Pinned,
+		}
+
+		summary.PublishedAt = *post.PublishedAt
+
+		if post.Cover != nil {
+			image := view.Image{
+				URL:    post.Cover.URL,
+				Alt:    post.Cover.Alt,
+				Width:  post.Cover.Width,
+				Height: post.Cover.Height,
+			}
+			summary.Cover = &image
+		}
+
+		viewSummaries = append(viewSummaries, summary)
+	}
+	return viewSummaries
 }
 
 func pageURL(path string, n int) string {

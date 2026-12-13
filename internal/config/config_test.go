@@ -39,6 +39,7 @@ func setEnv(t *testing.T) {
 	t.Setenv("BLOG_BUILD_TAG", "")
 	t.Setenv("FIREBASE_AUTH_EMULATOR_HOST", "")
 	t.Setenv("PORT", "")
+	t.Setenv("BLOG_TRUSTED_PROXIES", "")
 }
 
 func mustLoad(t *testing.T) config.Config {
@@ -229,4 +230,41 @@ func TestExistingChecks(t *testing.T) {
 			t.Errorf("AdminUIDs = %v，預期 a、b、c", admins)
 		}
 	})
+}
+
+// BLOG_TRUSTED_PROXIES：程式前面有幾層「可信代理」，給 ClientIP 用（見 handler/middleware.go）。
+// 沒設 = 0 = 完全不信 X-Forwarded-For，是最保守的預設，所以不設不算錯。
+// 但「設了卻不是合法的數字」一定要擋下來：悄悄當成 0 的話，上線後 log 的 IP 全是 Google 的位址，
+// 卻沒有任何錯誤訊息，很難查。
+func TestTrustedProxies(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want int
+	}{
+		{"沒設 = 0", "", 0},
+		{"只有空白 = 沒設", "   ", 0},
+		{"0", "0", 0},
+		{"1（Cloud Run 直接對外）", "1", 1},
+		{"2（Firebase Hosting → Cloud Run）", "2", 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setEnv(t)
+			t.Setenv("BLOG_TRUSTED_PROXIES", tt.in)
+			if got := mustLoad(t).Server.TrustedProxies; got != tt.want {
+				t.Errorf("BLOG_TRUSTED_PROXIES=%q → TrustedProxies = %d，預期 %d", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTrustedProxiesInvalid(t *testing.T) {
+	for _, in := range []string{"two", "1.5", "-1", "2 ", "0x2"} {
+		t.Run(in, func(t *testing.T) {
+			setEnv(t)
+			t.Setenv("BLOG_TRUSTED_PROXIES", in)
+			mustFail(t, "BLOG_TRUSTED_PROXIES")
+		})
+	}
 }

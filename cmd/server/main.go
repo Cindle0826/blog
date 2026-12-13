@@ -117,8 +117,9 @@ func main() {
 
 	// middleware
 	var handler http.Handler = root
+	handler = h.SecurityHeaders(!cfg.Dev)(handler)
 	handler = h.Recover(handler)
-	handler = h.Logger(handler)
+	handler = h.Logger(cfg.Server.TrustedProxies)(handler)
 
 	addr := ":" + cfg.Server.Port
 	slog.Info("Server Running ...", "addr", addr)

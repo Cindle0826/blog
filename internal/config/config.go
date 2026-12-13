@@ -2,8 +2,10 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"cindle.dev/blog/internal/view"
@@ -24,7 +26,8 @@ type Config struct {
 }
 
 type Server struct {
-	Port string
+	Port           string
+	TrustedProxies int
 }
 
 type Firebase struct {
@@ -101,6 +104,17 @@ func Load() (Config, error) {
 			},
 		},
 	}
+
+	n, err := strconv.Atoi(GetEnvOr("BLOG_TRUSTED_PROXIES", "0"))
+	if err != nil {
+		return Config{}, errors.New("BLOG_TRUSTED_PROXIES 不為整數，要用它來判斷 http request 有幾層代理")
+	}
+
+	if n < 0 {
+		return Config{}, fmt.Errorf("BLOG_TRUSTED_PROXIES 設置不能為負數: %d", n)
+	}
+
+	cfg.Server.TrustedProxies = n
 
 	if cfg.Firebase.ProjectID == "" {
 		return Config{}, errors.New("GOOGLE_CLOUD_PROJECT 未設定：Admin SDK 要用它比對 ID token 的 aud 宣告")

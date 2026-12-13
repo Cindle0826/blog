@@ -90,7 +90,7 @@ func TestLoggerCallsNextAndLogs(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	})
 	rec := httptest.NewRecorder()
-	Logger(next).ServeHTTP(rec, httptest.NewRequest("POST", "/api/posts", nil))
+	Logger(0)(next).ServeHTTP(rec, httptest.NewRequest("POST", "/api/posts", nil))
 
 	if !called || rec.Code != http.StatusCreated {
 		t.Errorf("Logger 要呼叫 next 並保留它的回應：called=%v code=%d", called, rec.Code)
@@ -103,19 +103,50 @@ func TestLoggerCallsNextAndLogs(t *testing.T) {
 	}
 }
 
-// main.go 的順序是 Logger(Recover(root))：panic 被接住後，Logger 還記得到這筆請求。
+// main.go 的順序是 Logger(proxies)(Recover(root))：panic 被接住後，Logger 還記得到這筆請求。
 func TestLoggerStillLogsWhenRecoverCatchesPanic(t *testing.T) {
 	logs := captureLog(t)
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("boom")
 	})
 	rec := httptest.NewRecorder()
-	Logger(Recover(next)).ServeHTTP(rec, httptest.NewRequest("GET", "/api/posts/x", nil))
+	Logger(0)(Recover(next)).ServeHTTP(rec, httptest.NewRequest("GET", "/api/posts/x", nil))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("狀態碼 = %d，預期 500", rec.Code)
 	}
 	if !strings.Contains(logs.String(), "API Handle time") {
 		t.Errorf("Logger 沒有記到發生 panic 的請求：\n%s", logs.String())
+	}
+}
+
+// Logger 記的 ip 要經過 ClientIP：有代理時取 X-Forwarded-For 右邊數來第 proxies 個，
+// 沒有代理時不信標頭。細節的規格在 middleware_clientip_test.go，這裡只確認 Logger 真的有接上。
+func TestLoggerIPUsesClientIP(t *testing.T) {
+	tests := []struct {
+		name    string
+		proxies int
+		want    string
+		notWant string
+	}{
+		{"兩層代理：取右邊數來第二個", 2, "ip=203.0.113.5", "ip=6.6.6.6"},
+		{"沒有代理：不信偽造的標頭，用 RemoteAddr", 0, "ip=34.0.0.1", "ip=203.0.113.5"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLog(t)
+			req := httptest.NewRequest("GET", "/", nil)
+			req.RemoteAddr = "34.0.0.1:5555"
+			req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.5, 151.101.0.1")
+			Logger(tt.proxies)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(httptest.NewRecorder(), req)
+
+			out := logs.String()
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("log 少了 %q：\n%s", tt.want, out)
+			}
+			if strings.Contains(out, tt.notWant) {
+				t.Errorf("log 不該出現 %q：\n%s", tt.notWant, out)
+			}
+		})
 	}
 }

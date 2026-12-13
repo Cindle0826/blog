@@ -454,9 +454,24 @@
 
 ### 上線後的待辦
 - 設定：Firebase 授權網域加 `cindle.dev`（6.4b）、API key 加 referrer 限制（6.4c）、Search Console（6.6）、一週後看帳單（6.7）
+- 功能：**首頁置頂按鈕**（後台勾「置頂」→ 首頁主按鈕改連那一篇，沒有置頂維持「讀最新一篇」）：
+  - 前端完成：`HomeVM.Featured`、`home.gohtml`、`TestRenderHomeFeatured`
+  - 規格已寫、等後端實作：`PostStore.GetPinned`（`TestGetPinned`）、`publicPosts` 加 `GetPinned`、`Home` 填 `Featured`（`TestPublicHomeFeatured` 等）
+  - 索引：`posts_pinned` 改成 `status, pinned, publishedAt DESC`（`terraform apply` 會重建這條，原本沒人用）
+  - 實作完成後要部署，並確認存檔置頂時首頁快取有被清掉（`/` 已在 purge 清單內）
 - 功能：2A.5⑦ 上一篇／下一篇／相關文章與草稿預覽、2A.6 ② 記憶體快取、4.9 自動存草稿、5.5 feed、5.6 OG 圖、Phase 7
-- 品質：5.8 Lighthouse、CSP 評估、字型移出 image
-- 內容：兩篇文章草稿（部落格上線、網域綁定）還在後台，**發布要 cindle 同意**；測試文章 `test-golang` 仍是已發布狀態，要刪或改
+- 品質：
+  - 5.8 Lighthouse：2026-12-14 在 Chrome 跑了桌面版（報告在 `.lighthouse/`，已 gitignore）。v0.2.0 的結果：
+    首頁、關於、文章列表 100／100／100／100（文章列表效能 99）；`blog-on-cloud-run` 無障礙 96；
+    `cloudflare-domain-firebase-hosting` 無障礙 90、SEO 92。**手機版還沒測**
+    - 無障礙／SEO 扣分只有兩項：文章圖片沒有 alt（內容，到後台補）、標題旁 `#` 錨點只靠顏色區分（已加底線，待上線驗證）
+    - 效能：文件沒壓縮（`Gzip` 中介層做完，待上線）；第二篇的 LCP 圖沒有 `fetchpriority=high`、圖片沒有 width／height（markdown 轉 HTML 那層，後端）
+    - 可以不處理：圖片檔 1600px 比顯示尺寸大（刻意留給高解析螢幕）、CSS／JS 沒 minify、擋渲染的 CSS、未使用的 CSS（字型 CSS 本來就是用到才下載）
+    - 錨點連結的可及名稱只有「#」，螢幕閱讀器念不出意義；建議 `markdown.go` 補 `aria-label`（後端）
+  - CSP 評估、字型移出 image
+  - 文字壓縮：`Gzip` 中介層（規格 `middleware_gzip_test.go` 已寫、等實作；掛在 `main.go` 最內層）
+  - 文章圖片補寬高與 `loading="lazy"`（markdown 轉 HTML 那層）；關於頁與標籤頁各自的 meta description
+- 內容：兩篇文章已發布並加了標籤（`gcp`、`cloud-run`、`firebase-hosting`、`cloudflare`、`dns`）；測試文章 `test-golang` 已刪除。第一篇的快取段落還是舊說法，要補 CDN／Vary／PURGE
 - 清理：bucket 裡沒用到的測試圖片（刪除前逐一確認路徑）
 
 ### 注意事項

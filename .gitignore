@@ -42,3 +42,6 @@ web/static/search-index.json
 
 # 後台給 Firebase Hosting 的 build 產物（make hosting-build 產生）
 deploy/hosting/
+
+# Lighthouse 報告（本機跑出來的 JSON，每份幾百 KB，不進版本控制）
+.lighthouse/

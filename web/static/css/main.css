@@ -189,17 +189,17 @@ mark {
 .t-foot a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 .t-page--home .t-foot ul { display: none; }   /* 首頁側欄已經有訂閱連結 */
 
-/* 回到最上面：固定在畫面右下角的一顆小方塊按鈕，只有文字。捲過一個畫面高度才出現（app.js）。
-   沒有圓角、沒有陰影、沒有圖示；滑鼠移上去跟目錄一樣是螢光筆黃。 */
+/* 回到最上面：固定在畫面右下角的一顆方塊，裡面只有一個向上的箭頭（沒有文字）。
+   捲過一個畫面高度才出現（app.js）。44px 見方：手指點得到，在手機窄欄位上也只蓋住一小塊。
+   沒有圓角、沒有陰影；滑鼠移上去跟目錄一樣是螢光筆黃。 */
 .t-totop {
   position: fixed; right: var(--m); bottom: 1.25rem; z-index: 5;
-  padding: .6rem .9rem; min-height: 40px;
-  font: 500 var(--s-small)/1 var(--f-body); color: var(--ink);
-  background: var(--paper); border: 1px solid var(--muted); border-radius: 0;
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--muted); border-radius: 0;
   cursor: pointer;
 }
 .t-totop:hover { background: var(--hl); border-color: var(--ink); }
-.t-totop[hidden] { display: none; }   /* 窄螢幕那組規則會把 display 設成 inline-flex，蓋掉 hidden */
+.t-totop[hidden] { display: none; }   /* 上面的 display: grid 會蓋掉 hidden 屬性 */
 
 /* ── 4. 時間線元件：一條線、一列一則 ─────────────────────── */
 
@@ -441,7 +441,7 @@ mark {
 
 /* 手指點得到：連結與按鈕至少 44px 高；列表標題用 padding＋負 margin 加大點擊範圍而不改變版面 */
 @media (max-width: 62rem), (pointer: coarse) {
-  .t-top a, .t-theme, .th-tags a, .th-links a, .t-more a, .tpost-nav a, .tp-filter button, .tag-index a, .pagination__link, .t-foot a, .t-related a, .t-totop {
+  .t-top a, .t-theme, .th-tags a, .th-links a, .t-more a, .tpost-nav a, .tp-filter button, .tag-index a, .pagination__link, .t-foot a, .t-related a {
     display: inline-flex; align-items: center; min-height: 44px;
   }
   .tag-index a { display: flex; }

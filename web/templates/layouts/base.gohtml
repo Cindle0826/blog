@@ -97,8 +97,11 @@
     {{ template "footer" . }}
   </div>
 
-  {{- /* 回到最上面：捲過一個畫面高度才會出現（app.js 控制 hidden）。沒有 JS 就一直是 hidden，不會留下按不動的按鈕。 */}}
-  <button type="button" class="t-totop" data-to-top hidden>回到最上面</button>
+  {{- /* 回到最上面：只有一個向上的箭頭，沒有文字，所以名字要寫在 aria-label 給讀螢幕的人。
+         捲過一個畫面高度才會出現（app.js 控制 hidden）。沒有 JS 就一直是 hidden，不會留下按不動的按鈕。 */}}
+  <button type="button" class="t-totop" data-to-top aria-label="回到最上面" title="回到最上面" hidden>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 20V5M5 11.5l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+  </button>
 
   <script src="{{ asset "js/app.js" }}" defer></script>
   {{- block "body-extra" . }}{{ end }}

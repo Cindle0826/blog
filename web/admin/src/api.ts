@@ -192,6 +192,11 @@ export async function renameTag(slug: string, name: string): Promise<Tag> {
   return request<Tag>('PUT', `/api/tags/${encodeURIComponent(slug)}`, { name })
 }
 
+/** 清掉 CDN 上這些頁面的快取（1～20 個以 / 開頭的 path）。失敗是 502 purge_failed。 */
+export async function purgeCache(paths: string[]): Promise<void> {
+  await request<void>('POST', '/api/cache/purge', { paths })
+}
+
 /** POST /api/uploads 的回應。path 是「/images/…」，直接寫進 markdown 就能用 */
 export interface UploadedImage {
   path: string

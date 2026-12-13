@@ -3,6 +3,7 @@ import { listTags, renameTag, type Tag } from '../api'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { NewTagForm } from '../components/TagPicker'
 import { PageHead } from '../components/Layout'
+import { pagesForTagRename, purgeQuietly } from '../purge'
 
 export function Tags() {
   const [tags, setTags] = useState<Tag[] | null>(null)
@@ -68,14 +69,17 @@ function TagRow({ tag, onSaved }: { tag: Tag; onSaved: (t: Tag) => void }) {
   const [name, setName] = useState(tag.name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [purgeWarning, setPurgeWarning] = useState<string | null>(null)
   const changed = name.trim() !== '' && name.trim() !== tag.name
 
   const save = async () => {
     if (!changed) return
     setBusy(true)
     setError(null)
+    setPurgeWarning(null)
     try {
       onSaved(await renameTag(tag.slug, name.trim()))
+      void purgeQuietly(pagesForTagRename(tag.slug)).then(setPurgeWarning)
     } catch (e) {
       setError(e)
     } finally {
@@ -94,6 +98,7 @@ function TagRow({ tag, onSaved }: { tag: Tag; onSaved: (t: Tag) => void }) {
           )}
         </form>
         {error != null && <ErrorNotice error={error} />}
+        {purgeWarning && <div className="notice" role="status"><p className="notice__message">{purgeWarning}</p></div>}
       </td>
       <td className="mono muted">{tag.slug}</td>
       <td className="table__num">{tag.count}</td>

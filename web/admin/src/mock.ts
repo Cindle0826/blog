@@ -72,6 +72,15 @@ export async function handle<T>(method: string, path: string, body?: unknown): P
   const parts = url.pathname.split('/').filter(Boolean) // ['api', 'posts', id?, action?]
   const [, resource, id, action] = parts
 
+  if (resource === 'cache' && id === 'purge' && method === 'POST') {
+    const paths = (body as { paths?: unknown } | undefined)?.paths
+    if (!Array.isArray(paths) || paths.length === 0 || paths.length > 20) {
+      throw new ApiError(400, 'invalid_request', 'paths 必須是 1～20 個')
+    }
+    console.info('[mock] PURGE', paths)
+    return undefined as T
+  }
+
   if (resource === 'posts' && !id && method === 'GET') {
     const status = url.searchParams.get('status')
     const kind = url.searchParams.get('kind')

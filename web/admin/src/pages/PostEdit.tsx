@@ -5,6 +5,7 @@ import {
   type PostDetail, type PostKind, type PostPatch,
 } from '../api'
 import { ErrorNotice } from '../components/ErrorNotice'
+import { pagesAffected, purgeQuietly } from '../purge'
 import { MarkdownPane } from '../components/MarkdownPane'
 import { TagPicker } from '../components/TagPicker'
 import { formatDateTime, formatTime } from '../format'
@@ -60,6 +61,7 @@ export function PostEdit() {
   const [form, setForm] = useState<Form>(initial ? toForm(initial) : EMPTY)
   const [loadError, setLoadError] = useState<unknown>(null)
   const [saveError, setSaveError] = useState<unknown>(null)
+  const [purgeWarning, setPurgeWarning] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'save' | 'publish' | 'delete'>(null)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [titleTouched, setTitleTouched] = useState(false)
@@ -108,6 +110,7 @@ export function PostEdit() {
     }
     setBusy('save')
     setSaveError(null)
+    setPurgeWarning(null)
     try {
       if (isNew) {
         const created = await createPost({
@@ -130,6 +133,8 @@ export function PostEdit() {
       setPost(updated)
       setForm(toForm(updated))
       setSavedAt(new Date())
+      // 不 await：清快取要一兩秒，不該讓「已儲存」多等；失敗只是多一則提醒
+      void purgeQuietly(pagesAffected(post, updated)).then(setPurgeWarning)
       return updated
     } catch (e) {
       setSaveError(e)
@@ -151,6 +156,7 @@ export function PostEdit() {
       setPost(updated)
       setForm(toForm(updated))
       setSavedAt(new Date())
+      void purgeQuietly(pagesAffected(current, updated)).then(setPurgeWarning)
     } catch (e) {
       setSaveError(e)
     } finally {
@@ -165,7 +171,9 @@ export function PostEdit() {
     try {
       await deletePost(post.id)
       deletedRef.current = true
-      navigate('/posts', { replace: true })
+      // 刪除會離開這一頁，所以這裡要等清完，警告才帶得到列表頁
+      const warning = await purgeQuietly(pagesAffected(post, null))
+      navigate('/posts', { replace: true, state: warning ? { purgeWarning: warning } : null })
     } catch (e) {
       setSaveError(e)
       setBusy(null)
@@ -287,6 +295,7 @@ export function PostEdit() {
       </div>
 
       {saveError != null && <ErrorNotice error={saveError} />}
+      {purgeWarning && <div className="notice" role="status"><p className="notice__message">{purgeWarning}</p></div>}
 
       <div className="editor__bar">
         <p className="editor__state">

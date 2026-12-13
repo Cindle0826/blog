@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { listPosts, type PostKind, type PostPage, type PostStatus } from '../api'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { PageHead } from '../components/Layout'
@@ -25,6 +25,8 @@ export const STATUS_LABEL: Record<PostStatus, string> = { draft: '草稿', publi
 export function PostList() {
   // 篩選條件放在網址上：重新整理、上一頁、把網址傳給自己都會停在同一個畫面。
   const [params, setParams] = useSearchParams()
+  // 刪除文章後跳回來，若清快取失敗，editor 會把警告放在 navigation state
+  const purgeWarning = (useLocation().state as { purgeWarning?: string } | null)?.purgeWarning
   const status = (params.get('status') as PostStatus | null) ?? 'all'
   const kind = (params.get('kind') as PostKind | null) ?? 'all'
   const search = params.get('search') ?? ''
@@ -70,6 +72,8 @@ export function PostList() {
       <PageHead title="文章">
         <Link className="btn btn--primary" to="/posts/new">新增</Link>
       </PageHead>
+
+      {purgeWarning && <div className="notice" role="status"><p className="notice__message">{purgeWarning}</p></div>}
 
       <div className="filters">
         <Tabs items={STATUS_TABS} value={status} onChange={(v) => update({ status: v })} />

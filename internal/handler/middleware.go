@@ -150,6 +150,21 @@ func ClientIP(r *http.Request, proxies int) string {
 	return remote
 }
 
+func Gzip(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g := &GzipWriter{ResponseWriter: w, r: r, status: http.StatusOK}
+
+		next.ServeHTTP(g, r)
+		if !g.decided {
+			g.decide(nil)
+		}
+
+		if g.zw != nil {
+			_ = g.zw.Close()
+		}
+	})
+}
+
 func normIP(s string) (string, bool) {
 	ip := strings.TrimSpace(s)
 	// 去除 port

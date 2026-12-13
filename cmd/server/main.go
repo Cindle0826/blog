@@ -129,6 +129,7 @@ func main() {
 
 	// middleware
 	var handler http.Handler = root
+	handler = h.Gzip(handler)
 	handler = h.SecurityHeaders(!cfg.Dev)(handler)
 	handler = h.Recover(handler)
 	handler = h.Logger(cfg.Server.TrustedProxies)(handler)

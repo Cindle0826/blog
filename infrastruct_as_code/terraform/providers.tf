@@ -3,7 +3,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 7.0"
+      version = "~> 8.12"
     }
     # Firebase 的資源從來沒有進入 GA provider，只能用 beta。
     # 只有 firebase.tf 用到它，其餘一律走 GA provider。

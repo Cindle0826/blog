@@ -142,7 +142,11 @@
         搜尋頁 `NoIndex`。搜尋連結從導覽列移到站名旁、降級成小字。規格 `public_static_test.go`、跳脫測試在 `internal/view/render_test.go`
   - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
   - [x] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
-- [ ] 2A.6　`internal/cache` — 記憶體快取 + `Cache-Control`　**【上線後】**
+- [ ] 2A.6　清除 CDN 快取（`POST /api/cache/purge`）＋ `internal/cache` 記憶體快取　**【上線後，但已提前：2026-12-13 發現快取讓改過的文章最久一小時才更新】**
+      **兩件事其實是分開的**：① 清除 Hosting CDN 的頁面（緊急，見下）；② Go 這邊的記憶體快取（省 Firestore 讀取，不急，流量小時幾乎沒差）。
+      ① 實測（2026-12-13）：Hosting 沒有文件化的 purge API，但對網址送 HTTP 方法 `PURGE` 可用——對 `https://cindle-blog.web.app/posts/test-golang` 送 `PURGE`，回 `200 {"status":"ok"}`，之前存著舊版的 `Accept-Encoding: gzip, deflate, br` 那一份立刻換成新版，兩份都新。
+      注意：a) **未文件化**，Firebase 沒承諾會一直在；所以保留較短的 `s-maxage` 當保險，purge 失敗時最多等這麼久；b) CDN 依 `Vary: cookie, authorization, x-fh-requested-host, accept-encoding` 分開存，**同一網址有多份**（實測 gzip 與 br 是兩份），`PURGE` 一個網址會把這些份一起清；c) 快取鍵含網域（`x-fh-requested-host`），要對每個會被訪問的網域各送一次（`cindle.dev`、`cindle-blog.web.app`）；d) 這個 `PURGE` 沒有驗證，任何人都能送，可被拿來逼回源，費用上限由 Cloud Run `maxScale=3` 兜底；e) 查詢字串也是鍵的一部分。
+      設計：後台儲存、發布、刪除文章後，後端對受影響的網址送 `PURGE`：`/`、`/posts`、`/posts/<slug>`、涉及的 `/tags/<slug>`、`/sitemap.xml`。`POST /api/cache/purge` 的 `paths` 參數維持不變（見 API.md）。
 - [x] 2A.7　`cmd/server/main.go` — 本機跑得起來
 
 ## Phase 2B — 視覺原型　`Claude`
@@ -305,7 +309,11 @@
       **邊緣層決定（2026-12-13）：維持 Firebase Hosting 前置，網域買在 Cloudflare 只當 DNS（灰雲），不搬註冊。** 理由：Cloud Run 要求 ingress=All，Hosting 與 Cloudflare 都擋不住直打 `run.app`（`maxScale=3` 限制了費用）；Cloudflare 免費方案 Origin Rules 不能覆寫 Host/SNI，直接代理 `run.app` 沒有官方文件支持的免費做法；Hosting 的 rewrite 是文件寫明的做法。
       設定：`/api/**`、`/images/**`、其餘 `**` → Cloud Run `blog`（asia-east1）；`/admin/**` 吃 `deploy/hosting/admin` 靜態檔，找不到回 `/admin/index.html`；`/admin/**` 加安全標頭與 `Cache-Control: no-cache`（不加 COOP，會弄壞 Google 登入彈窗）。後台 build：`make hosting-build`。
       實測結果（用真實請求）：路由全部正確；`Authorization` 有轉送（假 token 得到「登入憑證無效」，沒 token 得到「請重新登入」）；真實登入與讀文章成功；CDN `MISS` 後 `HIT`（`/about`、帶 `?v=` 的靜態檔、`/images/*` 都命中，靜態檔 `max-age`+`immutable` 即可快取）；圖片上傳 100KB 與 8.4MB 都成功（Hosting 沒擋；10MB 邊界沒測）；登入時 Console 的 COOP 警告來自 Google 彈窗，無害。
-      還沒做：① 部署用 CI（`deploy.yml` 加 `firebase deploy --only hosting`，WIF 登入，服務帳號加 Hosting 角色，CI 要先 `make hosting-build`）；② CSP 評估。
+      CI（2026-12-13 寫好，**還沒跑過**）：`deploy.yml` 新增 `admin`（PR／main 都會 build 後台，補上「CI 沒 build 後台」的缺口）與 `deploy-hosting`（推 tag 或在 main 上手動 Run workflow 才跑；build 後台到 `deploy/hosting/admin`，WIF 登入，`npx firebase-tools@15.39.0 deploy --only hosting`，smoke test：`/admin/` 200 且含 `/admin/assets/`、`/api/posts` 無 token 回 401）。
+      `github_actions.tf` 新增四個專案層級角色給 `github-actions-deployer`：`firebasehosting.admin`、`run.viewer`、`serviceusage.apiKeysViewer`、`serviceusage.serviceUsageConsumer`（來源：官方 action-hosting-deploy 的 service-account 文件＋firebase-tools 已知需求；`terraform plan`：4 新增、0 修改、0 刪除）。
+      要 cindle 做：① `terraform apply`；② GitHub 的 **Variables**（不是 Secrets）加四個：`VITE_FIREBASE_BROWSER_KEY`、`VITE_FIREBASE_AUTH_DOMAIN`、`VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_APP_ID`（值同 `web/admin/.env.local`；少任何一個 CI 會擋下，不會讓壞掉的後台上線）；③ push 後到 Actions 手動 Run workflow（選 main）驗證，不必先推 tag。
+      沒驗證：firebase CLI 吃 WIF 產生的憑證檔（理論上走 ADC，但沒實跑過）；缺權限時錯誤訊息會指出缺哪個角色。
+      還沒做：CSP 評估。
       `trusted_proxies` 已改 2 並驗證（`variables.tf` 預設 2，revision `blog-00010-jpp`）：經 Hosting 時，正常與偽造 `X-Forwarded-For` 的請求都記到真實 IP；1 層時會記到 Google 位址 192.178.x.x。代價：**直打 `run.app` 並偽造 XFF 的人能決定 log 裡的 IP**（實測：偽造 1.2.3.4 就記 1.2.3.4），只影響 log 準確度。
       同時處理：安全標頭（`headers`：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Strict-Transport-Security`、`Permissions-Policy`；
       目前 `internal`、`cmd` 下都沒有設，2026-12-13 前端 session 發現）；以及評估讓 Hosting 直接送 `/static/`（字型移出 image，見 5.7）
@@ -319,7 +327,7 @@
       `cindle-blog.firebaseapp.com` 與正式網域
 - [ ] 6.5　驗證 CDN 真的有命中
       （2026-12-13）CDN 命中已在預設網址驗證（見 6.3 的實測結果）；邊緣層決定為 Firebase Hosting（見 6.3）。剩：換成自訂網域後再驗一次，以及 `trusted_proxies=2` 的 log 驗證。
-      已知風險：`POST /api/cache/purge` 原設計「對 Firebase Hosting 發 purge」，但 Hosting **沒有官方文件化的清除快取 API**（只有社群提到的非官方 `PURGE` 方法）。上線不依賴它（頁面 `s-maxage=600`，最多舊 10 分鐘），做 2A.6 前要先定備案。
+      已知風險（2026-12-13 已有結果）：Hosting 沒有文件化的 purge API，但未文件化的 `PURGE` 方法實測可用，細節見 2A.6。頁面 CDN 快取時間是 `s-maxage` 600～86400 秒（首頁與列表 10 分鐘、單篇文章與標籤頁 1 小時、關於與搜尋 1 天），而且同一網址依瀏覽器的 `Accept-Encoding` 分成多份快取，沒有 purge 時改過的文章最久一小時才在所有訪客身上更新。
 - [ ] 6.6　Search Console 驗證與提交 sitemap
 - [ ] 6.7　一週後確認帳單為 $0
 

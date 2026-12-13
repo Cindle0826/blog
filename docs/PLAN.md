@@ -408,6 +408,8 @@
     - 圖片與靜態檔：`max-age=31536000, immutable`（網址跟著內容變，不需要清）
   - 同一網址依瀏覽器的 `Accept-Encoding` 分成多份快取；沒有 purge 時，改過的文章最久一小時才在所有訪客身上更新 → 用 2A.6 解決（待部署）
 - [ ] 6.6　Search Console 驗證與提交 sitemap　cindle
+  - 做法：新增「網域」資源 `cindle.dev`，到 Cloudflare 加一筆 TXT 驗證，提交 `sitemap.xml`，再對首頁與文章各按一次「要求建立索引」。順序：先部署（v0.2.1 補了文章的 `image`）再驗證
+  - **不串進 CD**（2026-12-14 評估）：sitemap 只需提交一次，Google 會自己重抓；舊的 sitemap ping 已停用；Indexing API 只給職缺與直播頁面；Search Console API 要把服務帳戶加成資源擁有者並多管一組憑證，換來的只是省掉一次手動操作
 - [ ] 6.7　一週後（約 2026-12-20）確認帳單為 $0　cindle
   - **帳單風險（2026-12-13 討論；數字來自 Cloud Run 官方定價頁，asia-east1 屬第 1 級）**
     - 價格：CPU US$0.000024／vCPU 秒、記憶體 US$0.0000025／GiB 秒、請求 US$0.40／百萬次

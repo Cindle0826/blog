@@ -44,3 +44,9 @@ variable "admin_uids" {
   type        = list(string)
   default     = []
 }
+
+variable "github_repository" {
+  description = "GitHub repo (owner/name) whose workflows may deploy. Enforced by the Workload Identity provider's attribute_condition: a token from any other repo is rejected before it can reach the service account."
+  type        = string
+  default     = "Cindle0826/blog"
+}

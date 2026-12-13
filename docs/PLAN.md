@@ -280,11 +280,13 @@
       未壓縮 62.7MB、**壓縮後 13.6MB**（Cloud Run 與 registry 看的是壓縮後）。`BUILD_TAG` 變成 `BLOG_BUILD_TAG`，靜態檔網址的 `?v=` 靠它換版。
       已驗證：build 成功、以非 root 執行、缺 `GOOGLE_CLOUD_PROJECT` 時給出清楚的設定錯誤、補上後走到 Firebase 憑證那一步才停（Cloud Run 的服務帳號會提供，本機容器沒有）。
       還沒驗證：容器內連 Firestore 跑完整請求（要在 Cloud Run 上看）
-- [ ] 6.1b　GitHub Actions 部署流程（2026-12-13 記下，預計 12-14 做）　`Claude 寫`　**【上線前】**
-      cindle 的要求：**打好版本之後再觸發**（不是每次 push 都部署）；觸發條件要跟 image 的 tag 對得上。
-      待問清楚再寫：觸發是「push git tag（例如 `v1.2.3`）」還是手動／別的方式？image 的 tag 要不要等於 git tag（`BUILD_TAG` 也用它，靜態檔網址的 `?v=` 才會跟著換）？
-      參考 cindle 的 line-bot-ledger：`.github/workflows/webhook.yml` 與 `deploy/webhook/cloudbuild.yaml`（build 在 Cloud Build 的 amd64 機器上，push 到 Artifact Registry，再部署 Cloud Run）。
-      要決定：GitHub 如何驗證到 GCP（建議 Workload Identity Federation，不放金鑰檔）、image 放哪個 Artifact Registry。這台沒有 `gh`，建 repo 與設定 secrets 要 cindle 在網頁上做
+- [ ] 6.1b　GitHub Actions 部署流程（2026-12-13 寫好，待 apply 與設 secrets 後驗證）　`Claude 寫`　**【上線前】**
+      決定（cindle 2026-12-13）：**推 git tag `v*.*.*` 才部署**；git tag ＝ image 標籤 ＝ `BLOG_BUILD_TAG`（靜態檔網址的 `?v=`）。區域 asia-east1（Firestore 與 bucket 都在那，Firestore 區域永久不能改）。基礎設施用 Terraform。
+      已寫：`.github/workflows/deploy.yml`（test：gofmt／vet／test，PR 與 push main 都跑；deploy：只在 tag，先確認 tag 的 commit 在 main 上，WIF 登入，build 推 image，部署 Cloud Run，最後 smoke test 確認 200 且頁面帶本次的 `?v=`）；
+      `infrastruct_as_code/terraform/github_actions.tf`（WIF pool／provider、`github-actions-deployer` 服務帳號，只授權：推 `blog` 倉庫、發佈 `blog` 服務、扮演 `blog-server`；`attribute_condition` 限定 `Cindle0826/blog`）。`terraform plan`：7 新增、0 修改、0 刪除。
+      還沒做（要 cindle）：① `terraform apply`（建那 7 個資源）；② 在 GitHub repo 設兩個 Secrets，值從 `terraform output` 取：`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_SERVICE_ACCOUNT_EMAIL`；③ 確認 repo `Cindle0826/blog` 已建立並推上去；④ 推第一個 tag（建議先 `v0.1.0`）驗證整條線。
+      沒驗證：workflow 沒在 GitHub 上跑過；用的 action 是目前最新主版本（checkout v7、setup-go v7、auth v3、setup-gcloud v3、deploy-cloudrun v3、buildx v4、build-push v7），輸入欄位已對照各自的 `action.yml`，但沒執行過。
+      回滾：Cloud Run 保留舊 revision，`gcloud run services update-traffic blog --to-revisions=<舊revision>=100` 即可秒切回去。
 - [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
 - [ ] 6.2b　安全標頭 + Logger 取真實 IP　`cindle 寫後端`、`Claude 寫規格測試`　**【上線前】**（2026-12-13）
       規格已寫好：`internal/handler/middleware_security_test.go`、`middleware_clientip_test.go`（已用參考實作＋變異測試驗證，參考實作不留在 repo）。

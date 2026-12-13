@@ -1,0 +1,105 @@
+name: deploy
+
+# push 到 main、開 PR：只跑檢查。
+# 推 v1.2.3 這種 tag：檢查通過才 build、推 image、部署到 Cloud Run。
+# 版本號由你推 tag 時決定；git tag、image 標籤、BLOG_BUILD_TAG（靜態檔網址的 ?v=）三者相同。
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request: {}
+
+env:
+  GCP_PROJECT_ID: cindle-blog
+  GCP_REGION: asia-east1
+  CLOUD_RUN_SERVICE: blog
+  IMAGE: asia-east1-docker.pkg.dev/cindle-blog/blog/server
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l cmd internal)
+          if [ -n "$unformatted" ]; then
+            echo "這些檔案沒有 gofmt："
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      # store 的測試要 Firestore 模擬器，這裡沒有，會自動略過（本機用 make test-store 跑）。
+      - run: go test ./... -count=1
+
+  deploy:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation 要用：讓這個 job 能向 GitHub 要 OIDC 憑證
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 下一步要比對 tag 在不在 main 上，需要完整歷史
+
+      # 防呆：tag 打在還沒合進 main 的分支上，就不該上線。
+      - name: Tag must be on main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "tag ${GITHUB_REF_NAME} 指到的 commit 不在 main 上，拒絕部署"
+            exit 1
+          fi
+
+      - id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Let docker push to Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - uses: docker/setup-buildx-action@v4
+
+      # Cloud Run 只跑 linux/amd64；ubuntu-latest 本來就是 amd64，不需要模擬。
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            BUILD_TAG=${{ github.ref_name }}
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+
+      - id: deploy
+        name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: ${{ env.CLOUD_RUN_SERVICE }}
+          region: ${{ env.GCP_REGION }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          image: ${{ env.IMAGE }}:${{ github.ref_name }}
+
+      # 部署完立刻確認：服務有回 200，而且頁面裡的靜態檔網址帶的是這次的版本號。
+      # 後者能抓到「發佈了但還在跑舊版」。
+      - name: Smoke test
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$URL/" -o page.html
+          grep -q "v=${GITHUB_REF_NAME}" page.html || {
+            echo "頁面裡找不到 ?v=${GITHUB_REF_NAME}，可能還在跑舊版"
+            exit 1
+          }

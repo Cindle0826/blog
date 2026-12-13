@@ -73,3 +73,19 @@ output "admin_uids" {
   description = "Firebase Auth UIDs allowed to use the admin API. Echoed back so scripts/04-local-env.sh can keep the local .env in sync without anyone re-typing it."
   value       = var.admin_uids
 }
+
+// ── GitHub Actions 部署身分 ──────────────────────────────────
+//
+// 這兩個值要填進 GitHub repo 的 Secrets（名稱見 .github/workflows/deploy.yml）。
+// 它們不是機密——沒有 attribute_condition 允許的那個 repo 簽發的憑證，
+// 知道這兩個字串也換不到任何東西——但放在 Secrets 裡可以避免它們出現在 log。
+
+output "github_workload_identity_provider" {
+  description = "Goes in the GitHub secret GCP_WORKLOAD_IDENTITY_PROVIDER."
+  value       = google_iam_workload_identity_pool_provider.github_actions.name
+}
+
+output "github_deployer_service_account" {
+  description = "Goes in the GitHub secret GCP_SERVICE_ACCOUNT_EMAIL."
+  value       = google_service_account.github_actions_deployer.email
+}

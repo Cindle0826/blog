@@ -28,15 +28,26 @@ variable "server_image" {
 }
 
 variable "max_instances" {
-  description = "Hard cap on Cloud Run instances. This is a cost guard, not a capacity plan: a personal blog never needs to scale, and an unbounded max is the most plausible way this project stops being free (a crawler storm or a bug turns into real money)."
+  description = "Hard cap on Cloud Run instances. This caps the RATE the service can run at (and so how fast a bill can grow), not the monthly total: a flood that lasts a month is still a month of bills, which is what the budget alert and scripts/05-kill-switch.sh are for. One instance is enough here because Firebase Hosting's CDN answers repeat requests; raise it only if the logs show requests being rejected for lack of capacity."
   type        = number
-  default     = 3
+  default     = 1
 }
 
 variable "site_base_url" {
   description = "Public origin of the site, no trailing slash. Feeds view.Site.BaseURL, which every canonical URL, og:image and sitemap entry is built from. Points at the Cloud Run URL until the custom domain is live."
   type        = string
   default     = ""
+}
+
+variable "purge_origins" {
+  description = "Origins whose CDN cache the Go server clears after the admin saves, publishes or deletes a post (POST /api/cache/purge). Firebase Hosting keys its cache by host, so the same page on cindle.dev and cindle-blog.web.app is two cached copies and each host needs its own PURGE. Each entry is scheme://host with no path and no trailing slash. Empty means the server sends nothing (local development). Both the custom domain and the default web.app host serve the site, so both are listed."
+  type        = list(string)
+  default     = ["https://cindle.dev", "https://cindle-blog.web.app"]
+
+  validation {
+    condition     = alltrue([for o in var.purge_origins : can(regex("^https?://[^/?#@]+$", o))])
+    error_message = "Each purge_origins entry must look like https://host - no path, no trailing slash, no credentials."
+  }
 }
 
 variable "admin_uids" {

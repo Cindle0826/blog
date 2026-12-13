@@ -62,6 +62,13 @@ resource "google_cloud_run_v2_service" "server" {
         value = tostring(var.trusted_proxies)
       }
 
+      # Hosts to send CDN PURGE requests to after a post changes. The cache key
+      # includes the host, so every domain that serves the site is listed.
+      env {
+        name  = "BLOG_PURGE_ORIGINS"
+        value = join(",", var.purge_origins)
+      }
+
       env {
         name  = "BLOG_UPLOADS_BUCKET"
         value = google_storage_bucket.uploads.name

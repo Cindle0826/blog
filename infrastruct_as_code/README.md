@@ -50,22 +50,27 @@ Terraform 要能管專案，專案得先接計費、先啟用 `cloudresourcemana
 **Firestore 開了 delete protection。**
 擋住手滑的 `terraform destroy`。真要刪必須先改成 `ABANDON`、apply、再 destroy。
 
-**上傳 bucket 是公開讀取的，但不可列舉。**
-文章圖片本來就是要被爬、被分享的，所以匿名 GET 必須能拿到。
+**上傳 bucket 是私有的，圖片由 Go server 串流出去。**
+bucket 本身不給任何人匿名存取：`public_access_prevention = "enforced"` 是在 bucket 層級強制的，
+之後有人手滑下 `gsutil iam ch allUsers:objectViewer` 也會被直接拒絕，不會悄悄把圖片全部公開。
+唯一能碰到物件的是 Cloud Run 的執行身分（`blog-server`，見 `iam.tf`，只給這一個 bucket 的 `objectAdmin`）。
 
-角色用的是 `roles/storage.legacyObjectReader` 而不是 `objectViewer`——
-這個差別很重要：`objectViewer` 包含 `storage.objects.list`，等於任何人都能
-**列出整個 bucket 的所有檔名**，包含還沒發布的草稿圖片、以及誤傳的檔案。
-`legacyObjectReader` 只給 `storage.objects.get`，知道網址才拿得到。
+讀者看到圖片的路徑是 `GET /images/*`：Go server 拿自己的身分去 GCS 讀，再串流回去
+（`Cache-Control: public, max-age=31536000, immutable`，前面的 CDN 會快取）。
+這樣做的好處是 bucket 的權限永遠不用為了「讓人看圖」而放寬，也沒有辦法列出整個 bucket 的檔名。
 
-驗證方式：
+要記得的取捨：**知道路徑的人就讀得到**，`/images/*` 不檢查這張圖屬於哪篇、那篇有沒有發布。
+路徑是 `YYYY/MM/<uuid>.<副檔名>`，uuid 猜不到，但一旦網址外流（例如草稿裡貼過的連結）就是公開的。
+不要把私密的東西傳上來。
+
+驗證方式（都應該被拒絕）：
 
 ```bash
-# 想要 403/401
-curl https://storage.googleapis.com/storage/v1/b/cindle-blog-uploads/o
+# 匿名列出整個 bucket：401
+curl -s -o /dev/null -w "%{http_code}\n" https://storage.googleapis.com/storage/v1/b/cindle-blog-uploads/o
+# 匿名直接讀物件：403
+curl -s -o /dev/null -w "%{http_code}\n" https://storage.googleapis.com/cindle-blog-uploads/anything.png
 ```
-
-不管用哪個角色，**東西一上傳就是全世界可讀**。不要把私密的東西放進這個 bucket。
 
 **不用 service account 金鑰檔。**
 本機用 ADC，Cloud Run 用附掛的 service account。金鑰檔會躺在硬碟上、會不小心進 git、

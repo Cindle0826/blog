@@ -54,7 +54,7 @@ variable "github_repository" {
 variable "trusted_proxies" {
   description = "Number of reverse proxies in front of the Go server, counted from the right of X-Forwarded-For. Cloud Run reached directly (the *.run.app URL) is 1. Put Firebase Hosting in front and it becomes 2 (Hosting, then Cloud Run) - verify against the log rather than trusting this comment, see PLAN 6.5. Too small logs Google's addresses (obvious); too large lets visitors forge the logged IP (silent), so when unsure pick the smaller number."
   type        = number
-  default     = 1
+  default     = 2
 
   validation {
     condition     = var.trusted_proxies >= 0 && var.trusted_proxies == floor(var.trusted_proxies)

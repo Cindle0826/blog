@@ -13,7 +13,12 @@
 # Cloud Run 只跑 linux/amd64。釘住平台，在 Apple Silicon 上 docker build 也會是 amd64
 # （正式部署走 Cloud Build，本來就是 amd64，這行是讓本機 build 也安全）。
 # go.mod 要 1.27.3；image 的 Go 比它舊的話，GOTOOLCHAIN=auto 會自己下載對的版本。
-FROM --platform=linux/amd64 golang:1.27 AS build
+# 平台寫成 ARG 而不是直接寫在 FROM 後面：docker 的檢查（FromPlatformFlagConstDisallowed）
+# 不喜歡把平台寫死，因為那會讓同一份 Dockerfile 沒辦法改成別的平台 build。
+# 預設還是 linux/amd64，所以平常 docker build 不用多帶任何參數；
+# 要別的平台才帶 --build-arg TARGET_PLATFORM=linux/arm64（同時要改下面的 GOARCH）。
+ARG TARGET_PLATFORM=linux/amd64
+FROM --platform=${TARGET_PLATFORM} golang:1.27 AS build
 WORKDIR /src
 
 # 先只複製 go.mod / go.sum 再下載套件：之後只改程式碼時，這一層直接用快取，不用重新下載。
@@ -31,7 +36,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # ── 2. 執行 ───────────────────────────────────────────────
 # static 沒有 shell、沒有套件管理員，只有 CA 憑證、時區資料與 /etc/passwd；
 # :nonroot 讓程式以非 root 執行。
-FROM --platform=linux/amd64 gcr.io/distroless/static-debian12:nonroot
+FROM --platform=${TARGET_PLATFORM} gcr.io/distroless/static-debian12:nonroot
 
 # 靜態檔網址的 ?v=。每次部署帶不同的值，瀏覽器與 CDN 才會抓新的 CSS/JS
 # （靜態檔被標成 immutable，一年內不會重新確認）。

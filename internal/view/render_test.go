@@ -143,6 +143,41 @@ func TestRenderHomeTimeline(t *testing.T) {
 	}
 }
 
+// 有置頂文章時，首頁的按鈕連到置頂那篇，字也跟著換；沒有置頂就維持「讀最新一篇」。
+func TestRenderHomeFeatured(t *testing.T) {
+	t.Setenv("BLOG_DEV", "")
+	site := testSite()
+	r, err := NewRenderer(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	latest := PostSummary{Slug: "latest", Title: "最新", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -1)}
+	pinned := PostSummary{Slug: "start-here", Title: "先讀這篇", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -30), Pinned: true}
+
+	render := func(vm HomeVM) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if err := r.Render(w, 200, "home", vm); err != nil {
+			t.Fatal(err)
+		}
+		return w.Body.String()
+	}
+
+	with := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}, Featured: &pinned})
+	if !strings.Contains(with, `class="btn" href="/posts/start-here"`) || !strings.Contains(with, "從這篇開始讀") {
+		t.Error("有置頂時，按鈕要連到置頂那篇、字是「從這篇開始讀」")
+	}
+	if strings.Contains(with, `class="btn" href="/posts/latest"`) || strings.Contains(with, "讀最新一篇") {
+		t.Error("有置頂時，按鈕不該再指向最新一篇")
+	}
+
+	without := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}})
+	if !strings.Contains(without, `class="btn" href="/posts/latest"`) || !strings.Contains(without, "讀最新一篇") {
+		t.Error("沒有置頂時，維持「讀最新一篇」連到最新那則")
+	}
+}
+
 // <title> 站名在前；首頁接後綴，其他頁接頁名。
 func TestPageTitle(t *testing.T) {
 	cases := []struct{ site, suffix, page, want string }{

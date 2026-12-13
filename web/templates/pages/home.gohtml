@@ -14,7 +14,9 @@
           {{- with .Site.Author.Bio }}
           <p class="th-sub">{{ . }}</p>
           {{- end }}
-          {{- if $log }}{{ with index $log 0 }}
+          {{- if .Featured }}
+          <p class="th-act"><a class="btn" href="/posts/{{ .Featured.Slug }}">從這篇開始讀</a></p>
+          {{- else if $log }}{{ with index $log 0 }}
           <p class="th-act"><a class="btn" href="/posts/{{ .Slug }}">讀最新一篇</a></p>
           {{- end }}{{ end }}
         </div>

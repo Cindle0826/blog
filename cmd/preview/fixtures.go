@@ -167,6 +167,7 @@ func fixtureHome(site view.Site) view.HomeVM {
 		RecentPosts: fixturePosts()[:3],
 		RecentNotes: fixtureNotes(),
 		TopTags:     fixtureTagList(),
+		Featured:    &fixturePosts()[0],
 	}
 }
 

@@ -1,19 +1,26 @@
 name: deploy
 
 # push 到 main、開 PR：只跑檢查。
-# 推 v1.2.3 這種 tag：檢查通過才 build、推 image、部署到 Cloud Run。
+# 推 v1.2.3 這種 tag：檢查通過才 build、推 image、部署到 Cloud Run，
+# 並且把後台與 Hosting 的路由設定（firebase.json）部署到 Firebase Hosting。
 # 版本號由你推 tag 時決定；git tag、image 標籤、BLOG_BUILD_TAG（靜態檔網址的 ?v=）三者相同。
+#
+# 只想更新後台或 firebase.json、不想發 Go 的新版：到 GitHub 的 Actions 頁籤
+# 手動執行（Run workflow，選 main），只會跑檢查與 Hosting 部署。
 on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
   pull_request: {}
+  workflow_dispatch: {}
 
 env:
   GCP_PROJECT_ID: cindle-blog
   GCP_REGION: asia-east1
   CLOUD_RUN_SERVICE: blog
   IMAGE: asia-east1-docker.pkg.dev/cindle-blog/blog/server
+  # Hosting 的預設網址。之後換成自訂網域，這個仍然是最穩的 smoke test 目標。
+  HOSTING_URL: https://cindle-blog.web.app
 
 jobs:
   test:
@@ -67,6 +74,26 @@ jobs:
       - name: npm audit (web/admin)
         working-directory: web/admin
         run: npm audit --omit=dev --audit-level=high
+
+  # 後台能不能 build。以前 CI 只掃弱點、沒有真的把後台 build 一次，
+  # 型別錯誤或打包失敗要到發版才會發現。這裡不需要 Firebase 的設定值，
+  # build 本身不檢查它們（缺的話是執行時才顯示錯誤頁）。
+  admin:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/admin/package-lock.json
+      - name: Build admin
+        working-directory: web/admin
+        run: |
+          npm ci
+          npm run build
 
   deploy:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -134,3 +161,85 @@ jobs:
             echo "頁面裡找不到 ?v=${GITHUB_REF_NAME}，可能還在跑舊版"
             exit 1
           }
+
+  # 部署 Firebase Hosting：後台靜態檔（/admin）加 firebase.json 的路由規則。
+  # 跟 Cloud Run 的 deploy 各自獨立：改 Go 程式不影響這裡，改後台不需要發 Go 的版。
+  # 兩種情況會跑：推 tag（跟著一起發），或在 main 上手動執行。
+  deploy-hosting:
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    needs: [test, vuln-go, vuln-npm, admin]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    # Firebase 的網頁設定在 build 時編進後台。這些值本來就是公開的（任何人打開
+    # 後台都看得到），所以放在 GitHub 的 Variables，不是 Secrets。
+    env:
+      VITE_FIREBASE_BROWSER_KEY: ${{ vars.VITE_FIREBASE_BROWSER_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Tag must be on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "tag ${GITHUB_REF_NAME} 指到的 commit 不在 main 上，拒絕部署"
+            exit 1
+          fi
+
+      # 值是空的時候 build 仍然會成功，但上線的後台一打開就是「缺少設定」。
+      # 在這裡擋掉，不要讓壞掉的後台上線。
+      - name: Firebase web config must be set
+        run: |
+          for v in VITE_FIREBASE_BROWSER_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_APP_ID; do
+            if [ -z "${!v}" ]; then
+              echo "GitHub 的 Variables 缺少 $v（Settings → Secrets and variables → Actions → Variables）"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/admin/package-lock.json
+
+      # 輸出到 deploy/hosting/admin：firebase.json 的 public 目錄是 deploy/hosting，
+      # 後台要放在它底下的 admin/，網址才會是 /admin/。
+      - name: Build admin for Hosting
+        working-directory: web/admin
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vite build --outDir ../../deploy/hosting/admin --emptyOutDir
+
+      - id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      # auth 這一步會設好 GOOGLE_APPLICATION_CREDENTIALS，firebase CLI 會自己讀到，
+      # 不需要 firebase login，也沒有任何金鑰檔。版本固定，避免 CLI 改版讓部署行為悄悄變掉。
+      - name: Deploy to Firebase Hosting
+        run: npx --yes firebase-tools@15.39.0 deploy --only hosting --project "$GCP_PROJECT_ID" --non-interactive
+
+      # /admin/ 是 Hosting 自己送的靜態檔；/api/posts 沒帶 token 應該是 401，
+      # 這代表請求真的轉送到 Cloud Run 並被 Go 的驗證擋下，路由規則是通的。
+      - name: Smoke test
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$HOSTING_URL/admin/" -o admin.html
+          grep -q "/admin/assets/" admin.html || { echo "/admin/ 的內容不像後台"; exit 1; }
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$HOSTING_URL/api/posts")
+          if [ "$code" != "401" ]; then
+            echo "/api/posts 預期 401，實際 $code，rewrite 到 Cloud Run 可能壞了"
+            exit 1
+          fi

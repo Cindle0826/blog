@@ -792,6 +792,65 @@ Content-Type: application/json
 %}
 
 
+### 14f. 上傳端點：不帶 token → 401，什麼都不會存
+### ═══════════════════════════════════════════════════════════
+#
+# 上傳是整個 API 裡最貴的端點（會寫 GCS、吃 10MB 的 body），也是最該確定「只有管理員能打」的一個。
+# 擋人的是掛在 /api/ 外面的 RequireAdmin（cmd/server/main.go），它的邏輯有 internal/auth 的單元測試；
+# 這一則驗證的是「接線」：POST /api/uploads 真的在它底下。
+# 帶一個完整、合法的圖片上去，才能證明被擋的是「身分」而不是「檔案有問題」。
+
+# @no-log
+POST {{apiBase}}/api/uploads
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< ./fixtures/sample.png
+--WebAppBoundary--
+
+> {%
+    client.test("回 401，不是 200", function() {
+        client.assert(response.status === 401,
+            "預期 401，得到 " + response.status +
+            "。如果是 200，代表沒帶 token 的人就能上傳圖片到 bucket，馬上檢查 main.go 的路由");
+        const code = (response.body.error || {}).code;
+        client.assert(code === "unauthorized", "code 應為 unauthorized，得到 " + code);
+    });
+%}
+
+
+### 14g. 上傳端點：合法 token 但 UID 不在白名單 → 403
+### ═══════════════════════════════════════════════════════════
+#
+# 前置條件同第 2 則：otherUserIdToken 要填一個「合法但 UID 不在 ADMIN_UIDS」的 token。
+# 全世界有 Google 帳號的人都拿得到這種 token，所以這則才是上傳端點最關鍵的一則。
+
+# @no-log
+POST {{apiBase}}/api/uploads
+Authorization: Bearer {{otherUserIdToken}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< ./fixtures/sample.png
+--WebAppBoundary--
+
+> {%
+    client.test("回 403，不是 200", function() {
+        client.assert(response.status === 403,
+            "預期 403，得到 " + response.status +
+            "。如果是 200，任何 Google 帳號都能上傳圖片");
+        const code = (response.body.error || {}).code;
+        client.assert(code === "forbidden", "code 應為 forbidden，得到 " + code);
+    });
+%}
+
+
 ### 15. 讀取圖片（公開路由，不帶 token）
 ### ═══════════════════════════════════════════════════════════
 #

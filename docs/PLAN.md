@@ -286,6 +286,8 @@
       `infrastruct_as_code/terraform/github_actions.tf`（WIF pool／provider、`github-actions-deployer` 服務帳號，只授權：推 `blog` 倉庫、發佈 `blog` 服務、扮演 `blog-server`；`attribute_condition` 限定 `Cindle0826/blog`）。`terraform plan`：7 新增、0 修改、0 刪除。
       還沒做（要 cindle）：① `terraform apply`（建那 7 個資源）；② 在 GitHub repo 設兩個 Secrets，值從 `terraform output` 取：`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_SERVICE_ACCOUNT_EMAIL`；③ 確認 repo `Cindle0826/blog` 已建立並推上去；④ 推第一個 tag（建議先 `v0.1.0`）驗證整條線。
       沒驗證：workflow 沒在 GitHub 上跑過；用的 action 是目前最新主版本（checkout v7、setup-go v7、auth v3、setup-gcloud v3、deploy-cloudrun v3、buildx v4、build-push v7），輸入欄位已對照各自的 `action.yml`，但沒執行過。
+      弱點掃描（2026-12-13 補）：`vuln-go`（govulncheck）與 `vuln-npm`（`npm audit --omit=dev --audit-level=high`），deploy 要等它們過；另有 `.github/dependabot.yml`（gomod／npm／actions／docker／terraform，每週一）。
+      **掃描一補上就紅燈，要先修才能發版**：Go 標準函式庫 6 個弱點與 `golang.org/x/net` v0.60.0（GO-2026-7052／7051 等）→ **已修（2026-12-13）**：`go.mod` 的 `go` 升到 1.27.5、`golang.org/x/net` 升到 v0.64.0（連帶 crypto／sync／sys／text），本機 `g` 也升到 1.27.5；govulncheck 現在 0 個弱點，vet／test／store 測試／docker build 都過；`react-router-dom` 7.18.4 以下 2 個 high → **已修**：升到 7.18.7，`npm audit --omit=dev --audit-level=high` 為 0 個弱點。
       回滾：Cloud Run 保留舊 revision，`gcloud run services update-traffic blog --to-revisions=<舊revision>=100` 即可秒切回去。
 - [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
 - [ ] 6.2b　安全標頭 + Logger 取真實 IP　`cindle 寫後端`、`Claude 寫規格測試`　**【上線前】**（2026-12-13）

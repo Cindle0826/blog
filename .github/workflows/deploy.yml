@@ -37,9 +37,40 @@ jobs:
       # store 的測試要 Firestore 模擬器，這裡沒有，會自動略過（本機用 make test-store 跑）。
       - run: go test ./... -count=1
 
+  # 弱點掃描。這兩個不是「寫得對不對」，而是「用到的套件有沒有已公開的安全問題」。
+  # 弱點資料庫每天都在更新，所以同一份程式碼今天綠、下個月可能變紅——這是正常的，
+  # 紅燈代表「該升版了」。
+  vuln-go:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # govulncheck 同時檢查 go.mod 的套件與 Go 標準函式庫本身，而且只在你的程式碼
+      # 真的呼叫到有問題的函式時才失敗（不會因為「裝了但沒用到」就誤報）。
+      # 標準函式庫的弱點只能靠升 Go 版本修，所以 go.mod 的 go 那一行要跟著升。
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - run: govulncheck ./...
+
+  vuln-npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # --omit=dev：只查會進到使用者瀏覽器的套件。vite 之類的建置工具有弱點，
+      # 通常影響不到上線的東西，全查會常常被無關的 dev 套件擋住。
+      # --audit-level=high：low／moderate 只提醒，high 以上才失敗。
+      - name: npm audit (web/admin)
+        working-directory: web/admin
+        run: npm audit --omit=dev --audit-level=high
+
   deploy:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, vuln-go, vuln-npm]
     runs-on: ubuntu-latest
     permissions:
       contents: read

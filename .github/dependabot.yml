@@ -1,0 +1,31 @@
+# GitHub 內建的「套件有新版或有安全更新就自動開 PR」。
+# 跟 deploy.yml 裡的弱點掃描互補：掃描是「現在有沒有問題」，這個是「之後有問題會通知你」。
+# 每個生態系每週一早上檢查一次，最多同時開 5 個 PR，避免一次湧進來一堆。
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Taipei }
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /web/admin
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Taipei }
+    open-pull-requests-limit: 5
+
+  # deploy.yml 裡用到的 actions（checkout、auth 等）也會有新版與安全更新。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Taipei }
+    open-pull-requests-limit: 5
+
+  # Dockerfile 的基底 image（golang、distroless）。
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Taipei }
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: terraform
+    directory: /infrastruct_as_code/terraform
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Taipei }
+    open-pull-requests-limit: 5

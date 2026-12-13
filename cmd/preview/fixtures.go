@@ -35,7 +35,7 @@ func fixtureSite() view.Site {
 		BuildTag: "dev",
 		Author: view.Author{
 			Name:   "Cindle",
-			Bio:    "Backend 與 SRE 工程師，目前在研究 Go、AIGC 與 Rust。把踩過的坑寫下來，免得再踩一次",
+			Bio:    "Backend 與 SRE 工程師，現在開發 AIGC 應用程式，自學 Go 與 Rust。把踩過的坑寫下來，免得再踩一次",
 			Avatar: "/static/img/avatar.svg",
 			Email:  "hi@example.com",
 		},

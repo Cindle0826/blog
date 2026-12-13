@@ -28,6 +28,7 @@ type Config struct {
 type Server struct {
 	Port           string
 	TrustedProxies int
+	PurgeOrigins   []string
 }
 
 type Firebase struct {
@@ -110,6 +111,7 @@ func Load() (Config, error) {
 		},
 	}
 
+	// 處理要代理數目，用於 Logger 抓取真實 IP
 	n, err := strconv.Atoi(GetEnvOr("BLOG_TRUSTED_PROXIES", "0"))
 	if err != nil {
 		return Config{}, errors.New("BLOG_TRUSTED_PROXIES 不為整數，要用它來判斷 http request 有幾層代理")
@@ -120,6 +122,16 @@ func Load() (Config, error) {
 	}
 
 	cfg.Server.TrustedProxies = n
+
+	// 處理要清除 CDN 的 url
+	items := strings.TrimSpace(GetEnvOr("BLOG_PURGE_ORIGINS", ""))
+	if len(items) != 0 {
+		purgeOrigins, err := createPurgeOrigins(strings.Split(items, ","))
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.Server.PurgeOrigins = purgeOrigins
+	}
 
 	if cfg.Firebase.ProjectID == "" {
 		return Config{}, errors.New("GOOGLE_CLOUD_PROJECT 未設定：Admin SDK 要用它比對 ID token 的 aud 宣告")
@@ -144,33 +156,10 @@ func Load() (Config, error) {
 	}
 	cfg.Site.BaseURL = strings.TrimRight(cfg.Site.BaseURL, "/")
 
-	u, err := url.Parse(cfg.Site.BaseURL)
+	// 設置 BaseURL
+	err = createBaseURL(cfg.Site.BaseURL, cfg.Dev)
 	if err != nil {
 		return Config{}, err
-	}
-
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return Config{}, errors.New("BLOG_BASE_URL url 必須為 http 或 https")
-	}
-
-	if u.Host == "" {
-		return Config{}, errors.New("BLOG_BASE_URL host 不可為空")
-	}
-
-	if u.Scheme == "http" && !cfg.Dev {
-		return Config{}, errors.New("BLOG_BASE_URL 線上模式下 domain 不可為 http")
-	}
-
-	if u.Path != "" {
-		return Config{}, errors.New("BLOG_BASE_URL path 不可攜帶路徑")
-	}
-
-	if u.RawQuery != "" {
-		return Config{}, errors.New("BLOG_BASE_URL query 不可攜帶參數")
-	}
-
-	if u.Fragment != "" {
-		return Config{}, errors.New("BLOG_BASE_URL fragment 必須為空")
 	}
 
 	// 設了這個變數，Admin SDK 就完全跳過簽章驗證（auth/token_verifier.go:172）。
@@ -198,6 +187,87 @@ func parseAdminUIDs(raw string) (map[string]bool, error) {
 		return nil, errors.New("ADMIN_UIDS 只有逗號沒有內容")
 	}
 	return admins, nil
+}
+
+func createPurgeOrigins(paths []string) ([]string, error) {
+
+	var purgeOrigins []string
+	names := map[string]bool{}
+	for _, item := range paths {
+
+		item := strings.TrimSpace(item)
+		item = strings.TrimRight(item, "/")
+
+		if len(item) == 0 {
+			continue
+		}
+
+		if _, exists := names[item]; exists {
+			continue
+		}
+
+		u, err := url.Parse(item)
+		if err != nil {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS 轉換 url 有誤: %w", err)
+		}
+
+		if u.Scheme != "http" && u.Scheme != "https" {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS 開頭不為 http 或是 https")
+		}
+
+		if len(u.Host) == 0 {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS host 為空")
+		}
+
+		if len(u.Path) != 0 {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS path 不為空")
+		}
+
+		if len(u.RawQuery) != 0 {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS rawQuery 不為空")
+		}
+
+		if u.User != nil {
+			return nil, fmt.Errorf("BLOG_PURGE_ORIGINS user 不為空")
+		}
+
+		names[item] = true
+		purgeOrigins = append(purgeOrigins, item)
+	}
+	return purgeOrigins, nil
+}
+
+func createBaseURL(path string, dev bool) error {
+	u, err := url.Parse(path)
+
+	if err != nil {
+		return err
+	}
+
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("BLOG_BASE_URL url 必須為 http 或 https")
+	}
+
+	if u.Host == "" {
+		return errors.New("BLOG_BASE_URL host 不可為空")
+	}
+
+	if u.Scheme == "http" && !dev {
+		return errors.New("BLOG_BASE_URL 線上模式下 domain 不可為 http")
+	}
+
+	if u.Path != "" {
+		return errors.New("BLOG_BASE_URL path 不可攜帶路徑")
+	}
+
+	if u.RawQuery != "" {
+		return errors.New("BLOG_BASE_URL query 不可攜帶參數")
+	}
+
+	if u.Fragment != "" {
+		return errors.New("BLOG_BASE_URL fragment 必須為空")
+	}
+	return nil
 }
 
 func GetEnvOr(key, def string) string {

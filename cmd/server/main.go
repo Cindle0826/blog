@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"cindle.dev/blog/internal/auth"
+	"cindle.dev/blog/internal/cdn"
 	"cindle.dev/blog/internal/config"
 	h "cindle.dev/blog/internal/handler"
 	"cindle.dev/blog/internal/store"
@@ -72,13 +74,20 @@ func main() {
 		os.Exit(1)
 	}
 
+	// init purge
+	purger := cdn.NewPurger(&http.Client{Timeout: 5 * time.Second}, cfg.Server.PurgeOrigins)
+
 	// init handler
 	postsHandler := h.NewPostHandler(postsRepo, tagRepo)
 	tagHandler := h.NewTagHandler(tagRepo, postsRepo)
 	uploadHandler := h.NewUploadHandler(imageRepo)
 	imageHandler := h.NewImageHandler(imageRepo)
+
 	// page handler
 	publicHandler := h.NewPublicHandler(postsRepo, tagRepo, renderRepo, cfg.Site)
+
+	// cache handler
+	cacheHandler := h.NewCacheHandler(purger)
 
 	// init api handler
 	api := http.NewServeMux()
@@ -98,6 +107,9 @@ func main() {
 
 	// uploads
 	api.HandleFunc("POST /uploads", uploadHandler.Create)
+
+	// cache
+	api.HandleFunc("POST /cache/purge", cacheHandler.Purge)
 
 	root := http.NewServeMux()
 

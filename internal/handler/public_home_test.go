@@ -26,7 +26,7 @@ package handler
 //  5. 最多取 8 個，Count 要填進 view.Tag
 //
 // 這一頁的 Meta 跟其他頁不同：
-//   - Title 填站名（og:title 不能是空的；模板的 pageTitle 看到站名會只顯示站名，不會變成「Cindle · Cindle」）
+//   - Title 填站名（og:title 不能是空的；模板的 pageTitle 看到站名會改顯示「站名 · 踩坑筆記」，不會變成「Cindle · Cindle」）
 //   - Description 用 Site.Tagline
 //   - Canonical = BaseURL + "/"
 //   - 沒有 Breadcrumb（模板自己補首頁，首頁本身不需要）

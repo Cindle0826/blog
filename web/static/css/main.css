@@ -187,7 +187,7 @@ mark {
 }
 .t-foot ul { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; }
 .t-foot a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
-.t-page--home .t-foot ul { display: none; }   /* 首頁側欄已經有訂閱連結 */
+.t-page--home .t-foot ul { display: none; }   /* 首頁側欄已經有 Github 與 Email 連結 */
 
 /* 回到最上面：固定在畫面右下角的一顆方塊，裡面只有一個向上的箭頭（沒有文字）。
    捲過一個畫面高度才出現（app.js）。44px 見方：手指點得到，在手機窄欄位上也只蓋住一小塊。

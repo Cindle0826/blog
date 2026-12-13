@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="10" fill="#9a3c4c"/>
-  <rect x="30" width="4" height="64" fill="#f6f0eb"/>
-  <circle cx="32" cy="15" r="5" fill="#9a3c4c" stroke="#f6f0eb" stroke-width="3"/>
-  <rect x="23" y="33" width="18" height="18" fill="#f6f0eb"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><clipPath id="c"><rect width="64" height="64" rx="12"/></clipPath></defs><g clip-path="url(#c)"><rect width="64" height="64" fill="#e58b99"/><rect x="9" y="9" width="30" height="30" fill="#2c2325"/><rect x="25" y="25" width="30" height="30" fill="#f6f0eb"/><rect x="25" y="25" width="14" height="14" fill="#e58b99"/></g></svg>

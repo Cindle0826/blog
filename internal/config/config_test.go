@@ -153,7 +153,7 @@ func TestSiteDefaults(t *testing.T) {
 	site := mustLoad(t).Site
 
 	if site.Name == "" {
-		t.Error("Site.Name 不該是空的：<title> 會用它補成「頁面標題 · 站名」")
+		t.Error("Site.Name 不該是空的：<title> 會用它組成「站名 · 頁面標題」")
 	}
 	if site.Tagline == "" {
 		t.Error("Site.Tagline 不該是空的：首頁與 og:description 的預設值")

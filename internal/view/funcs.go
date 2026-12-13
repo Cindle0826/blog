@@ -22,7 +22,7 @@ func buildFuncMap(site Site) htmltmpl.FuncMap {
 		"asset": func(p string) string { return assetURL(site.BuildTag, p) },
 
 		// ── 文字 ─────────────────────────────────
-		"pageTitle": func(t string) string { return pageTitle(site.Name, t) },
+		"pageTitle": func(t string) string { return pageTitle(site.Name, homeTitleSuffix, t) },
 		"truncate":  truncate,
 		"joinTags":  joinTags,
 
@@ -92,13 +92,23 @@ func assetURL(buildTag, p string) string {
 	return p + "?v=" + buildTag
 }
 
-// pageTitle 組出 <title>：首頁只顯示站名，其他頁顯示「頁名 · 站名」。
-func pageTitle(siteName, t string) string {
+// homeTitleSuffix 是首頁分頁標題接在站名後面的字。刻意不用整句標語：標語已經是首頁大標，
+// 分頁上再寫一遍會重複，結尾的句號放在分頁標題裡也突兀。要改字或改成從設定檔讀，動這裡就好。
+const homeTitleSuffix = "踩坑筆記"
+
+// pageTitle 組出 <title>，站名放最前面：瀏覽器分頁很窄，頁名長的時候放後面的站名會被截掉，
+// 一排分頁裡就認不出哪個是這個站。
+//   - 首頁（沒有頁名，或頁名就是站名）：「站名 · homeSuffix」，homeSuffix 是空的就只有站名
+//   - 其他頁：「站名 · 頁名」
+func pageTitle(siteName, homeSuffix, t string) string {
 	t = strings.TrimSpace(t)
 	if t == "" || t == siteName {
-		return siteName
+		t = strings.TrimSpace(homeSuffix)
+		if t == "" {
+			return siteName
+		}
 	}
-	return t + " · " + siteName
+	return siteName + " · " + t
 }
 
 // truncate 依「字元數」裁切（不是 byte 數），中文才不會被切一半變亂碼。

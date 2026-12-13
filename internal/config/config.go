@@ -73,7 +73,7 @@ func Load() (Config, error) {
 			Lang:     "zh-Hant",
 			Author: view.Author{
 				Name:   "Cindle",
-				Bio:    "後端與 SRE 工程師，主要寫 Go 與 Kubernetes。把踩過的坑寫下來，免得再踩一次",
+				Bio:    "Backend 與 SRE 工程師，目前在研究 Go、AIGC 與 Rust。把踩過的坑寫下來，免得再踩一次",
 				Avatar: "/static/img/avatar.svg",
 				Email:  "",
 			},

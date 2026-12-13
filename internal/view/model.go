@@ -66,7 +66,7 @@ type SocialLink struct {
 // Meta 是這一頁的 SEO 資料。**每個頁面都必須填**，這是 SEO 的命脈。
 //
 // 填寫規則：
-//   - Title 不要自己加站名，模板會自動補成 "頁面標題 · Cindle"
+//   - Title 不要自己加站名，模板會自動組成 "Cindle · 頁面標題"
 //   - Description 建議 80–160 字元，中文約 40–80 字
 //   - Canonical 必須是完整絕對 URL（含 https://），不可留空
 type Meta struct {

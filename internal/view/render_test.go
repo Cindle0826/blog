@@ -58,25 +58,41 @@ func TestRenderEmptyContent(t *testing.T) {
 	}
 }
 
-// 關於頁的內文直接取 Site.Author.Bio；Bio 裡的 HTML 符號要被跳脫，不能原樣輸出。
-func TestRenderAboutBioIsEscaped(t *testing.T) {
+// 設定裡的文字會進到模板：關於頁用 Author.Name 與 Tagline，首頁用 Author.Bio。
+// 裡面的 HTML 符號都要被跳脫，不能原樣輸出。
+func TestRenderConfigTextIsEscaped(t *testing.T) {
 	t.Setenv("BLOG_DEV", "")
-	site := testSite()
-	site.Author.Bio = `<script>alert(1)</script> & 我喜歡 Go <3`
-	r, err := NewRenderer(site)
-	if err != nil {
-		t.Fatal(err)
+	const hostile = `<script>alert(1)</script> & 我喜歡 Go <3`
+	const escaped = `&lt;script&gt;alert(1)&lt;/script&gt; &amp; 我喜歡 Go &lt;3`
+
+	cases := []struct {
+		page   string
+		tweak  func(*Site)
+		vm     func(Site) any
+		wantIn string
+	}{
+		{"about", func(s *Site) { s.Author.Name = hostile }, func(s Site) any { return AboutVM{Base: testBase(s)} }, "我是 " + escaped},
+		{"about", func(s *Site) { s.Tagline = hostile }, func(s Site) any { return AboutVM{Base: testBase(s)} }, "<p>" + escaped},
+		{"home", func(s *Site) { s.Author.Bio = hostile }, func(s Site) any { return HomeVM{Base: testBase(s)} }, escaped},
 	}
-	w := httptest.NewRecorder()
-	if err := r.Render(w, 200, "about", AboutVM{Base: testBase(site)}); err != nil {
-		t.Fatal(err)
-	}
-	body := w.Body.String()
-	if strings.Contains(body, "<script>alert(1)") {
-		t.Error("Bio 裡的 <script> 沒有被跳脫")
-	}
-	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt; &amp; 我喜歡 Go &lt;3") {
-		t.Errorf("找不到跳脫後的 Bio：%s", body)
+	for _, c := range cases {
+		site := testSite()
+		c.tweak(&site)
+		r, err := NewRenderer(site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		if err := r.Render(w, 200, c.page, c.vm(site)); err != nil {
+			t.Fatalf("%s: %v", c.page, err)
+		}
+		body := w.Body.String()
+		if strings.Contains(body, "<script>alert(1)") {
+			t.Errorf("%s：<script> 沒有被跳脫", c.page)
+		}
+		if !strings.Contains(body, c.wantIn) {
+			t.Errorf("%s：找不到跳脫後的文字 %q", c.page, c.wantIn)
+		}
 	}
 }
 
@@ -124,5 +140,23 @@ func TestRenderHomeTimeline(t *testing.T) {
 	}
 	if !strings.Contains(body, `href="/posts/a"`) {
 		t.Error("最新一篇的按鈕應該連到最新那則")
+	}
+}
+
+// <title> 站名在前；首頁接後綴，其他頁接頁名。
+func TestPageTitle(t *testing.T) {
+	cases := []struct{ site, suffix, page, want string }{
+		{"Cindle", "踩坑筆記", "Cindle", "Cindle · 踩坑筆記"},
+		{"Cindle", "踩坑筆記", "", "Cindle · 踩坑筆記"},
+		{"Cindle", "踩坑筆記", "關於", "Cindle · 關於"},
+		{"Cindle", "踩坑筆記", "  關於  ", "Cindle · 關於"},
+		{"Cindle", "", "Cindle", "Cindle"},
+		{"Cindle", "", "", "Cindle"},
+		{"Cindle", "", "標籤", "Cindle · 標籤"},
+	}
+	for _, c := range cases {
+		if got := pageTitle(c.site, c.suffix, c.page); got != c.want {
+			t.Errorf("pageTitle(%q, %q, %q) = %q，想要 %q", c.site, c.suffix, c.page, got, c.want)
+		}
 	}
 }

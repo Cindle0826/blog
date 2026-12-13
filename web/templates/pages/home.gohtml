@@ -63,7 +63,7 @@
 
     {{- if .Site.Social }}
     <section>
-      <h2 class="th-sh">訂閱</h2>
+      <h2 class="th-sh">連結</h2>
       <p class="th-links">
         {{- range .Site.Social }}<a href="{{ .Href }}"
           {{- if not (or (eq .Icon "rss") (eq .Icon "email")) }} rel="me noopener" target="_blank"{{ end }}>{{ .Label }}</a>{{ end }}

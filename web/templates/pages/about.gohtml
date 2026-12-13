@@ -4,10 +4,43 @@
     <h1 class="tp-title"><mark>{{ .Meta.Title }}</mark></h1>
   </header>
 
-  {{- /* 內文直接寫在這裡。{{ }} 會自動跳脫，Bio 裡有 < > & 也不會弄壞頁面。 */}}
+  {{- /* 內文直接寫在這裡，改字就改這個檔。簡介那一句（Site.Author.Bio）只放在首頁與 meta description，
+         這頁不重複它，免得訪客從首頁點進來讀到同一句。 */}}
   <div class="prose">
-    {{- with .Site.Author.Bio }}
-    <p>{{ . }}</p>
+    <p>我是 {{ .Site.Author.Name }}，Backend 與 SRE 工程師，2022 年開始做軟體與維運。從應用程式開發一路走到雲端維運，目前在 AIGC 團隊維運 GPU 伺服器。</p>
+
+    {{- /* 新到舊。刻意不寫公司名與客戶名，只寫做了什麼。 */}}
+    <h2>經歷</h2>
+    <ul>
+      <li><strong>2026/9 起　AIGC 團隊</strong>：維運兩台各 4 張 H100 的 GPU 伺服器，環境是 RHEL 離線網路，做過驅動、核心與 CUDA 的升級。在上面跑本地 LLM 推論，並用 pgvector 做 RAG。</li>
+      <li><strong>2025/8 起　雲端 SRE</strong>：把服務從 EC2 遷到 ECS；用 Terraform 管理基礎設施，加上每日的 drift 偵測；採用 GitOps 流程；用 Prometheus 與 Grafana 做監控；也用 MCP 搭配 AI 輔助排查問題。</li>
+      <li><strong>2024/3–2025/7　應用開發與容器維運</strong>：派駐客戶端，用 Spring MVC + JSP 開發，同時負責 Docker 維運，並推動系統容器化。</li>
+      <li><strong>2022/1–2024/2　系統分析</strong>：政府機關的庶務系統，使用 Spring MVC + JSP。</li>
+    </ul>
+
+    <h2>證照</h2>
+    <ul>
+      <li>AWS Certified Solutions Architect – Associate（2025/6）</li>
+      <li>Certified Kubernetes Administrator, CKA（2026/3）</li>
+      <li>Certified Kubernetes Application Developer, CKAD（2026/4）</li>
+    </ul>
+
+    <h2>自學中</h2>
+    <ul>
+      <li><strong>Go</strong>：這個網站就是用 Go 寫的。路由與模板都用標準函式庫，沒有 web 框架，頁面在伺服器端渲染。我偏好零件少、行為好預測的做法。</li>
+      <li><strong>Rust</strong>：進行中。之後想接觸嵌入式與 Linux 底層。</li>
+    </ul>
+
+    <h2>這個部落格</h2>
+    <p>內容分兩種：<a href="/posts">文章</a>是一次寫完的踩坑紀錄；<a href="/notes">知識庫</a>是整理過、會持續更新的筆記。資料放在 Firestore，跑在 Cloud Run 上。</p>
+    <p>{{ .Site.Tagline }}所以我把踩過的坑寫下來。</p>
+
+    {{- with .Site.Social }}
+    <h2>聯絡</h2>
+    <p>
+      {{- range $i, $l := . }}{{ if $i }}、{{ end }}<a href="{{ $l.Href }}"
+        {{- if not (or (eq $l.Icon "rss") (eq $l.Icon "email")) }} rel="me noopener" target="_blank"{{ end }}>{{ $l.Label }}</a>{{ end }}
+    </p>
     {{- end }}
   </div>
 </main>

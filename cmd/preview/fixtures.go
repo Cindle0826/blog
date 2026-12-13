@@ -35,7 +35,7 @@ func fixtureSite() view.Site {
 		BuildTag: "dev",
 		Author: view.Author{
 			Name:   "Cindle",
-			Bio:    "後端與 SRE 工程師，主要寫 Go 與 Kubernetes。把踩過的坑寫下來，免得再踩一次。",
+			Bio:    "Backend 與 SRE 工程師，目前在研究 Go、AIGC 與 Rust。把踩過的坑寫下來，免得再踩一次",
 			Avatar: "/static/img/avatar.svg",
 			Email:  "hi@example.com",
 		},
@@ -138,8 +138,13 @@ func fixtureNotes() []view.PostSummary {
 	}
 }
 
+// fixtureTagList 的文章數是從假資料算出來的，這樣 /tags 上寫的數字跟點進去看到的篇數一致。
 func fixtureTagList() []view.Tag {
-	return []view.Tag{tagGo, tagK8s, tagSRE, tagGCP, tagTerra, tagPerf}
+	tags := []view.Tag{tagGo, tagK8s, tagSRE, tagGCP, tagTerra, tagPerf}
+	for i := range tags {
+		tags[i].Count = len(postsWithTag(tags[i].Slug))
+	}
+	return tags
 }
 
 func fixtureBase(site view.Site, m view.Meta) view.Base {
@@ -171,8 +176,13 @@ func fixtureList(site view.Site, heading, desc, path string) view.ListVM {
 	case strings.HasPrefix(path, "/notes"):
 		posts = fixtureNotes()
 	case strings.HasPrefix(path, "/tags/"):
-		// 標籤頁是唯一會同時出現文章與筆記的列表，拿來測「依種類篩選」
-		posts = append(posts, fixtureNotes()...)
+		// 標籤頁是唯一會同時出現文章與筆記的列表，拿來測「依種類篩選」；
+		// 只留下有這個標籤的，跟真正的 handler 一樣（ListPublished 會帶 tag 去查）
+		posts = postsWithTag(strings.TrimPrefix(path, "/tags/"))
+	}
+	pagination := view.Pagination{Page: 1, TotalPages: 3, NextURL: path + "?page=2"}
+	if strings.HasPrefix(path, "/tags/") {
+		pagination = view.Pagination{Page: 1, TotalPages: 1} // 假資料很少，標籤頁只有一頁
 	}
 	return view.ListVM{
 		Base: fixtureBase(site, view.Meta{
@@ -185,10 +195,32 @@ func fixtureList(site view.Site, heading, desc, path string) view.ListVM {
 		Heading:     heading,
 		Description: desc,
 		Posts:       posts,
-		Pagination: view.Pagination{
-			Page: 1, TotalPages: 3, NextURL: path + "?page=2",
-		},
+		Pagination:  pagination,
 	}
+}
+
+// postsWithTag 回傳文章與筆記裡有這個標籤的（新的在前）。
+func postsWithTag(slug string) []view.PostSummary {
+	var out []view.PostSummary
+	for _, p := range append(fixturePosts(), fixtureNotes()...) {
+		for _, t := range p.Tags {
+			if t.Slug == slug {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// fixtureTagName 由 slug 找顯示名稱（SRE、GCP 這種全大寫的不能用首字大寫湊）；找不到就原樣回傳。
+func fixtureTagName(slug string) string {
+	for _, t := range []view.Tag{tagGo, tagK8s, tagSRE, tagGCP, tagTerra, tagPerf} {
+		if t.Slug == slug {
+			return t.Name
+		}
+	}
+	return slug
 }
 
 func fixtureTags(site view.Site) view.TagIndexVM {

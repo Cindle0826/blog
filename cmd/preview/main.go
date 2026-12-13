@@ -19,7 +19,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"cindle.dev/blog/internal/view"
@@ -65,7 +64,7 @@ func main() {
 	})
 	mux.HandleFunc("GET /tags/{slug}", func(w http.ResponseWriter, req *http.Request) {
 		slug := req.PathValue("slug")
-		render(w, r, http.StatusOK, "list", fixtureList(site, titleCase(slug), "", "/tags/"+slug))
+		render(w, r, http.StatusOK, "list", fixtureList(site, fixtureTagName(slug), "", "/tags/"+slug))
 	})
 
 	// 其他路徑一律 404，順便把錯誤頁也做出來
@@ -101,14 +100,6 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
-}
-
-// titleCase 只是預覽用的簡易首字大寫；正式站的 tag 顯示名稱由 Firestore 直接存。
-func titleCase(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func daysAgo(n int) time.Time {

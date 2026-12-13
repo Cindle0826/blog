@@ -52,6 +52,16 @@ resource "google_cloud_run_v2_service" "server" {
         value = var.site_base_url
       }
 
+      # How many reverse proxies sit between the visitor and this process, counted
+      # from the right of X-Forwarded-For (see handler.ClientIP). Wrong in either
+      # direction is visible or dangerous, so it is a variable with a comment, not
+      # a magic number: 0 logs Cloud Run's internal 169.254.x.x address for every
+      # visitor; too large lets the visitor choose the address that gets logged.
+      env {
+        name  = "BLOG_TRUSTED_PROXIES"
+        value = tostring(var.trusted_proxies)
+      }
+
       env {
         name  = "BLOG_UPLOADS_BUCKET"
         value = google_storage_bucket.uploads.name

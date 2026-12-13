@@ -252,6 +252,7 @@
   - [x] ② handler：`publicPosts` 介面加 `ListAllPublished`，寫 `Robots`、`Sitemap`（規格：`internal/handler/public_sitemap_test.go` 開頭的說明）
   - [x] ③ `Register` 加 `GET /sitemap.xml`（`s-maxage=3600`）與 `GET /robots.txt`（`s-maxage=86400`）
 - [ ] 5.5　Atom feed　`cindle`　**【上線後】**
+      做好之後記得把 `<link rel="alternate" type="application/atom+xml">` 補回 `web/templates/layouts/base.gohtml` 的 head（2026-12-13 為了不指向 404 先拿掉，檔案裡留了註解標出位置）。
 - [ ] 5.6　OG 圖自動產生　`cindle`（版型由 Claude 提供）　**【上線後】**
 - [ ] 5.7　字型自架 + subset + preload　`Claude`　**【上線前】**（cindle 不熟，由 Claude 做，做完再講解）
 - [ ] 5.8　Lighthouse 調校（目標 SEO 100 / Perf 95+）　`Claude`　**【上線前】**（同上）

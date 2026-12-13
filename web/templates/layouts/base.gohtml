@@ -47,7 +47,7 @@
   <script type="application/ld+json">{{ jsonLD .JSONLD }}</script>
 
   {{- /* ── Feed / 圖示 ─────────────────────────────── */}}
-  <link rel="alternate" type="application/atom+xml" title="{{ .Site.Name }}" href="{{ abs "/feed.xml" }}">
+  {{- /* feed：5.5 的 /feed.xml 做好之後，在這裡補回 <link rel="alternate" type="application/atom+xml" ...>，現在放會指到 404。 */}}
   <link rel="icon" href="{{ asset "img/favicon.svg" }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ asset "img/apple-touch-icon.png" }}">
   <meta name="theme-color" content="#f6f0eb" media="(prefers-color-scheme: light)">

@@ -174,8 +174,8 @@
     - [x] ⓒ `internal/handler/cache.go`：`CacheHandler`，`POST /cache/purge` 掛在 `api`（有登入驗證）；沒帶 token 回 401 已用本機伺服器驗過　cindle　規格 `internal/handler/cache_test.go`
     - [x] ⓓ Terraform：變數 `purge_origins`、環境變數 `BLOG_PURGE_ORIGINS`、`max_instances` 3→1　Claude 寫、cindle apply。第一版（只有 web.app）已 apply；**加入 `cindle.dev` 與 `site_base_url` 的那版待 apply**
     - [x] ⓔ 後台：`web/admin/src/purge.ts` 算 path；編輯頁與標籤頁成功後呼叫；清除失敗只顯示警告，不讓已存好的動作看起來失敗　Claude　`tsc` 通過、path 規則用獨立腳本驗過
-    - [ ] ⓖ commit、push、部署（手動 Run workflow 或打 tag），讓線上的 Go 有這個端點
-    - [ ] ⓕ 實機驗證：改一篇已發布文章，兩種 `Accept-Encoding` 都立刻看到新版　Claude
+    - [x] ⓖ commit、push、部署：`v0.2.0`（2026-12-13）六個 job 全過；線上 `POST /api/cache/purge` 無 token 回 401（不是 404，端點存在）
+    - [x] ⓕ 實機驗證（2026-12-13，`v0.2.0`）：後台把已發布的 Test 從「文章」改成「筆記」存檔，兩個網域 × 兩種 `Accept-Encoding` 立刻看到 `/posts` 沒有它、`/notes` 有它；改回「文章」又立刻換回來；存檔無警告；**刪除也驗證了**：刪掉已發布的 Test 後，`/posts/test-golang`、`/tags/golang` 立刻 404，`/posts`、`/tags`、`sitemap.xml`、`search-index.json` 立刻不再出現它（兩網域×兩編碼）；清除後的第一次請求 `MISS`、第二次 `HIT`　Claude
   - **規格怎麼驗證的**：用拋棄式的參考實作跑過全綠，並對它做 17 種故意弄壞的變異（改方法、不驗證、不去重、少一個上限、洩漏錯誤…），每一種都被測試抓到；之後 cindle 自己的實作也全過
 - [x] 2A.7　`cmd/server/main.go` — 本機跑得起來
 
@@ -373,14 +373,14 @@
   - **`trusted_proxies` = 2（已驗證）**
     - 經 Hosting：正常與偽造 `X-Forwarded-For` 的請求都記到真實 IP；設成 1 會記到 Google 的位址（192.178.x.x）
     - 代價：直打 `run.app` 並偽造 XFF 的人能決定 log 裡的 IP（實測偽造 1.2.3.4 就記 1.2.3.4），只影響 log 準確度
-  - **Hosting 部署的 CI（2026-12-13 寫好並 commit，推上去後尚未跑過）**
+  - **Hosting 部署的 CI（2026-12-13 寫好，`v0.2.0` 實跑成功）**
     - `deploy.yml` 新增 `admin`（PR／main 都 build 後台）與 `deploy-hosting`（推 tag，或在 main 手動 Run workflow 才跑）
     - `deploy-hosting`：build 後台 → WIF 登入 → `npx firebase-tools@15.39.0 deploy --only hosting` → smoke test（`/admin/` 回 200 且含 `/admin/assets/`、`/api/posts` 無 token 回 401）
     - `github_actions.tf` 給 `github-actions-deployer` 四個專案層級角色：`firebasehosting.admin`、`run.viewer`、`serviceusage.apiKeysViewer`、`serviceusage.serviceUsageConsumer`
-    - **沒驗證**：firebase CLI 吃 WIF 產生的憑證檔（理論上走 ADC）；缺權限時錯誤訊息會指出缺哪個角色
+    - firebase CLI 吃 WIF 產生的憑證檔：`v0.2.0` 實跑成功，四個角色足夠
     - [x] ① `terraform apply` 那四個角色（2026-12-13 cindle 已做，IAM 上看得到）
     - [ ] ② GitHub 的 **Variables**（不是 Secrets）四個：`VITE_FIREBASE_BROWSER_KEY`、`VITE_FIREBASE_AUTH_DOMAIN`、`VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_APP_ID`（cindle 說已設好；少一個 CI 會擋下，不會讓壞掉的後台上線）
-    - [ ] ③ push 後到 Actions 手動 Run workflow（選 main）驗證，不必先推 tag
+    - [x] ③ 已在 `v0.2.0` 驗證（2026-12-13）：`deploy-hosting` 成功，firebase CLI 吃 WIF 憑證可行
   - **還沒做**
     - CSP（Content-Security-Policy）評估
     - 讓 Hosting 直接送 `/static/`，把字型移出 image（見 5.7）
@@ -446,16 +446,11 @@
 
 ### 已上線
 - 公開站：`https://cindle.dev`（Firebase Hosting → Cloud Run），後台在 `/admin/`
-- Cloud Run 跑的是 `v0.1.0`；後台 API 11 支＋公開頁面（2A.5 除 ⑦ 外）＋ sitemap／robots／搜尋索引都在線上
+- Cloud Run 跑的是 `v0.2.0`（含 purge 端點）；後台 API 11 支＋公開頁面（2A.5 除 ⑦ 外）＋ sitemap／robots／搜尋索引都在線上
 - 網域與憑證：完成（6.4）
 
-### 手上還沒收尾的（程式碼已寫好，都在本機）
-- 清除 CDN 快取（2A.6 ①）：Go、後台、Terraform、文件、測試都寫完且全綠，**尚未 commit**
-- 等 cindle 做的有序步驟
-  1. `terraform apply`：`site_base_url` 改成 `https://cindle.dev`、`BLOG_PURGE_ORIGINS` 加上 `cindle.dev`
-  2. commit（Go、後台、Terraform＋緊急開關、文件，分開提交）
-  3. push → Actions 手動 Run workflow（Hosting CI 還沒真的跑過）
-  4. 實機驗證 purge（2A.6 ⓕ）
+### 剛完成
+- 清除 CDN 快取（2A.6 ①）：`v0.2.0` 已部署並實機驗證（見 2A.6 ⓕ）。2A.6 剩 ② 記憶體快取
 
 ### 上線後的待辦
 - 設定：Firebase 授權網域加 `cindle.dev`（6.4b）、API key 加 referrer 限制（6.4c）、Search Console（6.6）、一週後看帳單（6.7）

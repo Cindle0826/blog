@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="400" viewBox="0 0 980 400" font-family="Helvetica Neue, Helvetica, Arial, PingFang TC, Noto Sans TC, Microsoft JhengHei, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2a2a2d"/></marker><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#938c81"/></marker></defs>
+<rect width="980" height="400" rx="10" fill="#f4efe6"/>
+<rect x="60" y="40" width="300" height="70" rx="4" fill="#fbf8f3" stroke="#938c81" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="210.0" y="69.0" text-anchor="middle" font-size="17" font-weight="700" fill="#2a2a2d">Cloudflare</text>
+<text x="210.0" y="91.0" text-anchor="middle" font-size="12.5" fill="#938c81">只負責註冊網域和回答 DNS，流量不經過它</text>
+<rect x="60" y="220" width="200" height="80" rx="4" fill="#fbf8f3" stroke="#2a2a2d" stroke-width="1.6"/>
+<text x="160.0" y="254.0" text-anchor="middle" font-size="17" font-weight="700" fill="#2a2a2d">訪客的瀏覽器</text>
+<text x="160.0" y="276.0" text-anchor="middle" font-size="12.5" fill="#938c81">打開 https://cindle.dev</text>
+<rect x="390" y="220" width="220" height="80" rx="4" fill="#fbf8f3" stroke="#b0562f" stroke-width="1.6"/>
+<text x="500.0" y="254.0" text-anchor="middle" font-size="17" font-weight="700" fill="#2a2a2d">Firebase Hosting</text>
+<text x="500.0" y="276.0" text-anchor="middle" font-size="12.5" fill="#938c81">CDN 快取、HTTPS 憑證</text>
+<rect x="740" y="220" width="190" height="80" rx="4" fill="#fbf8f3" stroke="#2a2a2d" stroke-width="1.6"/>
+<text x="835.0" y="254.0" text-anchor="middle" font-size="17" font-weight="700" fill="#2a2a2d">Cloud Run</text>
+<text x="835.0" y="276.0" text-anchor="middle" font-size="12.5" fill="#938c81">blog 伺服器（Go）</text>
+<line x1="160" y1="220" x2="160" y2="110" stroke="#938c81" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ahm)"/>
+<text x="178" y="150" text-anchor="start" font-size="13" fill="#938c81">① 問 DNS：</text>
+<text x="178" y="167" text-anchor="start" font-size="13" fill="#938c81">cindle.dev 在哪？</text>
+<text x="178" y="184" text-anchor="start" font-size="13" fill="#938c81">→ 199.36.158.100</text>
+<line x1="260" y1="260" x2="390" y2="260" stroke="#2a2a2d" stroke-width="1.8" marker-end="url(#ah)"/>
+<text x="325" y="244" text-anchor="middle" font-size="13" fill="#2a2a2d">② HTTPS 請求</text>
+<line x1="610" y1="260" x2="740" y2="260" stroke="#2a2a2d" stroke-width="1.8" marker-end="url(#ah)"/>
+<text x="675" y="236" text-anchor="middle" font-size="13" fill="#2a2a2d">③ 快取沒有</text>
+<text x="675" y="253" text-anchor="middle" font-size="13" fill="#2a2a2d">才轉過來</text>
+<text x="500" y="336" text-anchor="middle" font-size="12.5" fill="#938c81">快取裡有，就直接回應，不會打到 Cloud Run</text>
+<text x="60" y="372" text-anchor="start" font-size="12.5" fill="#938c81">為什麼不讓 Cloudflare 代理流量：見上一篇的坑三</text>
+</svg>

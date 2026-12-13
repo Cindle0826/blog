@@ -101,6 +101,11 @@ func Load() (Config, error) {
 					Href:  "https://github.com/Cindle0826",
 					Icon:  iconGithub,
 				},
+				{
+					Label: "Email",
+					Href:  "mailto:cindle0826@gmail.com",
+					Icon:  iconEmail,
+				},
 			},
 		},
 	}

@@ -53,13 +53,18 @@
   <meta name="theme-color" content="#f6f0eb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1f191b" media="(prefers-color-scheme: dark)">
 
-  {{- /* ── 字型 ──────────────────────────────────────
-       目前指向 Google Fonts，方便快速調整。
-       Phase 5.7 會改成自架 woff2 + preload：少一次跨網域連線，
-       LCP 通常可以再快 100–200ms，而且不必讓訪客連到 Google。 */}}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {{- /* ── 字型（自架，見 scripts/build-fonts.py）──────────
+       preload：西文的兩個主力字型。網址要跟 fonts.css 裡的完全一樣（沒有 ?v=），
+       否則瀏覽器會當成兩個不同的檔案、下載兩次。crossorigin 一定要寫：
+       字型請求一律是 CORS 模式，沒寫的話 preload 的那份不會被拿來用。
+       中文字型不 preload：要用哪一個切片取決於頁面上有哪些字，事先不知道。
+       fonts-cjk.css 約 220KB（都是 unicode-range 清單），用 media="print" 先載入、
+       載完再改成 all，這樣不會擋住第一次繪製；沒開 JS 的話由 noscript 那行直接載入。 */}}
+  <link rel="preload" href="/static/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ asset "css/fonts.css" }}">
+  <link rel="stylesheet" href="{{ asset "css/fonts-cjk.css" }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ asset "css/fonts-cjk.css" }}"></noscript>
   <link rel="stylesheet" href="{{ asset "css/main.css" }}">
 
   {{- /* ── 主題切換：必須 inline 且放在 CSS 之後、body 之前 ──

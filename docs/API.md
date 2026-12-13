@@ -49,6 +49,7 @@ Authorization: Bearer <firebase-id-token>
 | 409  | `slug_conflict`   | slug 已被使用（文章或標籤）  |
 | 409  | `slug_locked`     | 發布過的文章不能改 slug      |
 | 413  | `invalid_request` | body 超過 1 MB               |
+| 502  | `purge_failed`    | 清除 CDN 快取失敗（只有 `POST /api/cache/purge`） |
 | 500  | `internal`        | 其他。**訊息不要吐內部細節** |
 
 所有接收 JSON body 的端點：body 是空的、不是合法 JSON、欄位型別不對（例如 `"pinned": "yes"`）
@@ -427,10 +428,33 @@ func (h *Handler) Image(w http.ResponseWriter, r *http.Request) {
 { "paths": ["/", "/posts", "/posts/cloud-run-cold-start"] }
 ```
 
-任何會改變公開頁面的操作（發布、修改、刪除）之後都要呼叫。
-不呼叫的話，CDN 會繼續送舊內容最長 1 小時。
+清掉 CDN（Firebase Hosting）上這些頁面的快取。成功回 `204`，沒有 body。
 
-後端實作：清掉記憶體快取，並對 Firebase Hosting 發 purge 請求。
+任何會改變公開頁面的操作（發布、修改、刪除）**成功之後**由後台呼叫。不呼叫的話，CDN 會繼續送舊內容，
+最久到該頁的 `s-maxage`（首頁與列表 10 分鐘、文章與標籤頁 1 小時、關於與搜尋 1 天）。
+
+| 欄位 | 規則 |
+|------|------|
+| `paths` | 必填，1～20 個（算收到的長度）。重複的只清一次，由 CDN 那一層去重 |
+| 每個 path | 以 `/` 開頭；不能是完整網址、不能以 `//` 開頭、不能含 `?`、`#`、`\`、空白或控制字元 |
+
+任何一項不合 → `400 invalid_request`，訊息會指出是哪個 path，而且**一個請求都不會送出去**。
+
+清除失敗（任何一個網域或 path 沒成功）→ `502 purge_failed`。這時文章**已經存好**，只是舊頁面要等到 `s-maxage`
+才會自己更新；後台要把這件事告訴使用者。訊息不含內部細節，細節在伺服器的 log。
+
+**每個 path 要清哪些頁面**（後台這樣算，標籤要包含「改之前」與「改之後」的聯集）：
+
+| 動作 | 要清的 path |
+|------|-------------|
+| 發布、取消發布、刪除、改已發布文章 | `/`、`/posts`（筆記是 `/notes`）、`/posts/<slug>`、`/tags`、每個標籤的 `/tags/<slug>`、`/sitemap.xml`、`/search-index.json` |
+| 改草稿 | 不用清（草稿不在公開頁面） |
+| 改標籤名稱 | `/`、`/posts`、`/notes`、`/tags`、`/tags/<slug>`、`/search-index.json`。用到它的文章頁不逐篇清，最久到 `s-maxage`（1 小時）自己更新 |
+
+**後端怎麼清**：對每個 `BLOG_PURGE_ORIGINS` 裡的網域，把每個 path 接上去，送 HTTP 方法 `PURGE`。
+Hosting 的快取鍵含網域，所以 `cindle.dev` 與 `cindle-blog.web.app` 要各送一次。
+這是 Hosting **沒有文件化**的行為（2026-12-13 實測可用，見 PLAN.md 2A.6），所以文章頁仍保留較短的 `s-maxage` 當保險。
+沒設 `BLOG_PURGE_ORIGINS`（本機開發）就什麼都不送，直接回 `204`。
 
 ---
 

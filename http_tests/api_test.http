@@ -1062,19 +1062,38 @@ GET {{apiBase}}/images/..%2F..%2Fetc%2Fpasswd
 ### 17. 快取失效
 ### ═══════════════════════════════════════════════════════════
 #
-# 還沒實作（PLAN.md 2A.6），現在是 404。
+# 規格在 docs/API.md「快取失效」，單元測試在 internal/handler/cache_test.go、internal/cdn/purge_test.go。
+# 本機沒設 BLOG_PURGE_ORIGINS 時不會真的送 PURGE，直接回 204。
 
 # @no-log
 POST {{apiBase}}/api/cache/purge
 Authorization: Bearer {{idToken}}
 Content-Type: application/json
 
-{ "paths": ["/", "/posts", "/posts/{{postSlug}}"] }
+{ "paths": ["/", "/posts", "/posts/{{postSlug}}", "/posts/{{postSlug}}"] }
 
 > {%
-    client.test("回 2xx", function() {
-        client.assert(response.status >= 200 && response.status < 300,
-            "得到 " + response.status);
+    client.test("回 204 且沒有內容", function() {
+        client.assert(response.status === 204, "得到 " + response.status);
+    });
+%}
+
+
+### 17b. 快取失效：path 不合法
+### ═══════════════════════════════════════════════════════════
+# @no-log
+POST {{apiBase}}/api/cache/purge
+Authorization: Bearer {{idToken}}
+Content-Type: application/json
+
+{ "paths": ["/", "https://evil.com/"] }
+
+> {%
+    client.test("回 400 invalid_request，訊息指出是哪個 path", function() {
+        client.assert(response.status === 400, "得到 " + response.status);
+        client.assert(response.body.error.code === "invalid_request");
+        client.assert(response.body.error.message.indexOf("https://evil.com/") >= 0,
+            "訊息要提到壞掉的 path：" + response.body.error.message);
     });
 %}
 

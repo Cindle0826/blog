@@ -39,3 +39,6 @@ web/static/search-index.json
 .DS_Store
 .idea/
 .vscode/
+
+# 後台給 Firebase Hosting 的 build 產物（make hosting-build 產生）
+deploy/hosting/

@@ -9,7 +9,7 @@ ARGS ?=
 SHELL := /bin/zsh
 
 .DEFAULT_GOAL := help
-.PHONY: help test test-handler test-slug test-store local-build
+.PHONY: help test test-handler test-slug test-store local-build hosting-build
 
 help: ## 列出所有指令
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -27,3 +27,6 @@ test-store: ## store 的測試：啟動 Firestore 模擬器 → 跑測試 → �
 
 local-build: ## 在本地 build docker image
 	docker build -f ./deploy/Dockerfile -t my-blog:latest .
+
+hosting-build: ## 把後台 build 到 deploy/hosting/admin（Firebase Hosting 的 public 目錄）
+	cd web/admin && npm ci && npx tsc --noEmit && npx vite build --outDir ../../deploy/hosting/admin --emptyOutDir

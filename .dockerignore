@@ -26,6 +26,7 @@ scripts/get-uid.config.js
 
 # 後台：build 產物走 Firebase Hosting，不由這個 image 送
 web/admin
+deploy/hosting
 
 # 文件、測試腳本、基礎建設——執行檔用不到
 docs

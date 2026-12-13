@@ -46,7 +46,7 @@
 - [x] 0.6　`./scripts/03-local-dev-auth.sh` — 本機 ADC（本機已實際讀寫 Firestore）
 - [x] 0.7　Console 開啟 Firebase Auth 的 Google 登入
 - [x] 0.7b　設定 `admin_uids`（`RW2Cpmkv...XgT2`，provider `google.com`）
-- [ ] 0.8　`npm i -g firebase-tools` 然後 `firebase login`　**【上線前】**（部署 Firebase Hosting 用的指令列工具，6.3 要靠它 `firebase deploy`）
+- [x] 0.8　`npm i -g firebase-tools` 然後 `firebase login`　**【上線前】**（2026-12-13 完成）（部署 Firebase Hosting 用的指令列工具，6.3 要靠它 `firebase deploy`）
 - [ ] 0.9　註冊 `cindle.dev` 並指向 Firebase Hosting　**【上線後】**（先用 Cloud Run／Hosting 預設網址上線）
 - [x] 0.10　建立 repo、`go mod init`、`.gitignore`
 
@@ -282,24 +282,31 @@
       未壓縮 62.7MB、**壓縮後 13.6MB**（Cloud Run 與 registry 看的是壓縮後）。`BUILD_TAG` 變成 `BLOG_BUILD_TAG`，靜態檔網址的 `?v=` 靠它換版。
       已驗證：build 成功、以非 root 執行、缺 `GOOGLE_CLOUD_PROJECT` 時給出清楚的設定錯誤、補上後走到 Firebase 憑證那一步才停（Cloud Run 的服務帳號會提供，本機容器沒有）。
       還沒驗證：容器內連 Firestore 跑完整請求（要在 Cloud Run 上看）
-- [ ] 6.1b　GitHub Actions 部署流程（2026-12-13 寫好，待 apply 與設 secrets 後驗證）　`Claude 寫`　**【上線前】**
+- [x] 6.1b　GitHub Actions 部署流程（2026-12-13 寫好並驗證：apply、兩個 secrets、推 `v0.1.0`，deploy 與 smoke test 全過）　`Claude 寫`　**【上線前】**
       決定（cindle 2026-12-13）：**推 git tag `v*.*.*` 才部署**；git tag ＝ image 標籤 ＝ `BLOG_BUILD_TAG`（靜態檔網址的 `?v=`）。區域 asia-east1（Firestore 與 bucket 都在那，Firestore 區域永久不能改）。基礎設施用 Terraform。
       已寫：`.github/workflows/deploy.yml`（test：gofmt／vet／test，PR 與 push main 都跑；deploy：只在 tag，先確認 tag 的 commit 在 main 上，WIF 登入，build 推 image，部署 Cloud Run，最後 smoke test 確認 200 且頁面帶本次的 `?v=`）；
       `infrastruct_as_code/terraform/github_actions.tf`（WIF pool／provider、`github-actions-deployer` 服務帳號，只授權：推 `blog` 倉庫、發佈 `blog` 服務、扮演 `blog-server`；`attribute_condition` 限定 `Cindle0826/blog`）。`terraform plan`：7 新增、0 修改、0 刪除。
-      還沒做（要 cindle）：① `terraform apply`（建那 7 個資源）；② 在 GitHub repo 設兩個 Secrets，值從 `terraform output` 取：`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_SERVICE_ACCOUNT_EMAIL`；③ 確認 repo `Cindle0826/blog` 已建立並推上去；④ 推第一個 tag（建議先 `v0.1.0`）驗證整條線。
-      沒驗證：workflow 沒在 GitHub 上跑過；用的 action 是目前最新主版本（checkout v7、setup-go v7、auth v3、setup-gcloud v3、deploy-cloudrun v3、buildx v4、build-push v7），輸入欄位已對照各自的 `action.yml`，但沒執行過。
+      已完成（2026-12-13）：推 `v0.1.0` → test／vuln-go／vuln-npm → 建 image 推 Artifact Registry → 部署 Cloud Run → smoke test 通過，服務跑在 `blog-00009-bc5`（image `server:v0.1.0`）。以下是當時的待辦清單，現已全部做完：① `terraform apply`（建那 7 個資源）；② 在 GitHub repo 設兩個 Secrets，值從 `terraform output` 取：`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_SERVICE_ACCOUNT_EMAIL`；③ 確認 repo `Cindle0826/blog` 已建立並推上去；④ 推第一個 tag（建議先 `v0.1.0`）驗證整條線。
+      （舊）沒驗證：workflow 沒在 GitHub 上跑過；用的 action 是目前最新主版本（checkout v7、setup-go v7、auth v3、setup-gcloud v3、deploy-cloudrun v3、buildx v4、build-push v7），輸入欄位已對照各自的 `action.yml`，但沒執行過。
       弱點掃描（2026-12-13 補）：`vuln-go`（govulncheck）與 `vuln-npm`（`npm audit --omit=dev --audit-level=high`），deploy 要等它們過；另有 `.github/dependabot.yml`（gomod／npm／actions／docker／terraform，每週一）。
       **掃描一補上就紅燈，要先修才能發版**：Go 標準函式庫 6 個弱點與 `golang.org/x/net` v0.60.0（GO-2026-7052／7051 等）→ **已修（2026-12-13）**：`go.mod` 的 `go` 升到 1.27.5、`golang.org/x/net` 升到 v0.64.0（連帶 crypto／sync／sys／text），本機 `g` 也升到 1.27.5；govulncheck 現在 0 個弱點，vet／test／store 測試／docker build 都過；`react-router-dom` 7.18.4 以下 2 個 high → **已修**：升到 7.18.7，`npm audit --omit=dev --audit-level=high` 為 0 個弱點。
       回滾：Cloud Run 保留舊 revision，`gcloud run services update-traffic blog --to-revisions=<舊revision>=100` 即可秒切回去。
-- [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
-- [ ] 6.2b　安全標頭 + Logger 取真實 IP　`cindle 寫後端`、`Claude 寫規格測試`　**【上線前】**（2026-12-13）
+- [x] 6.2　部署 Cloud Run（`min-instances=0`）　**【上線前】**（2026-12-13，Terraform 管理；實際設定：minScale 0、maxScale 3、1 CPU、**512Mi**——不是原先寫的 256Mi；網址 `https://blog-802326727219.asia-east1.run.app`）
+- [x] 6.2b　安全標頭 + Logger 取真實 IP　`cindle 寫後端`、`Claude 寫規格測試`　**【上線前】**（2026-12-13）
       規格已寫好：`internal/handler/middleware_security_test.go`、`middleware_clientip_test.go`（已用參考實作＋變異測試驗證，參考實作不留在 repo）。
       ① `SecurityHeaders(secure bool) func(http.Handler) http.Handler`：nosniff、X-Frame-Options DENY、Referrer-Policy、Permissions-Policy；secure 時加 HSTS（不加 preload）。放程式裡而不是 firebase.json，因為頁面是動態回應。
       ② `ClientIP(r *http.Request, proxies int) string`：proxies = 前面可信代理層數，從 X-Forwarded-For **右邊**數第 proxies 個；0 層完全不信標頭；取不到退回 RemoteAddr。Logger 改用它。
       ③ 設定值：`BLOG_TRUSTED_PROXIES`（預設 0）、secure 由「非 Dev」決定；main.go 組裝順序 `Logger → Recover → SecurityHeaders → root`。
       ④ 部署後（6.5）看 log 驗證層數：Cloud Run 直連是 1，經 Firebase Hosting 是 2，數字不對 log 的 IP 會是 Google 的位址。
+      **已驗證（2026-12-13）**：Terraform 變數 `trusted_proxies`（預設 1）→ 環境變數 `BLOG_TRUSTED_PROXIES`，線上 revision `blog-00009-bc5`；正常請求與帶偽造 `X-Forwarded-For: 1.2.3.4` 的請求，log 都記到真實 IP，沒採信偽造值。
+      接上 Firebase Hosting 後要改成 2 再驗一次（改 `terraform.tfvars` 的 `trusted_proxies`）。安全標頭已確認線上有（nosniff、X-Frame-Options DENY、Referrer-Policy、Permissions-Policy、HSTS）。
       ⑤ 不在這一版：Content-Security-Policy（頁面有 inline script 與 onload，要先決定雜湊或 nonce），留在 6.3 評估。
-- [ ] 6.3　`firebase.json` rewrite 設定　**【上線前】**
+- [x] 6.3　`firebase.json` rewrite 設定　**【上線前】**（2026-12-13 已部署到預設網址 `https://cindle-blog.web.app`，下面「實測結果」）
+      **邊緣層決定（2026-12-13）：維持 Firebase Hosting 前置，網域買在 Cloudflare 只當 DNS（灰雲），不搬註冊。** 理由：Cloud Run 要求 ingress=All，Hosting 與 Cloudflare 都擋不住直打 `run.app`（`maxScale=3` 限制了費用）；Cloudflare 免費方案 Origin Rules 不能覆寫 Host/SNI，直接代理 `run.app` 沒有官方文件支持的免費做法；Hosting 的 rewrite 是文件寫明的做法。
+      設定：`/api/**`、`/images/**`、其餘 `**` → Cloud Run `blog`（asia-east1）；`/admin/**` 吃 `deploy/hosting/admin` 靜態檔，找不到回 `/admin/index.html`；`/admin/**` 加安全標頭與 `Cache-Control: no-cache`（不加 COOP，會弄壞 Google 登入彈窗）。後台 build：`make hosting-build`。
+      實測結果（用真實請求）：路由全部正確；`Authorization` 有轉送（假 token 得到「登入憑證無效」，沒 token 得到「請重新登入」）；真實登入與讀文章成功；CDN `MISS` 後 `HIT`（`/about`、帶 `?v=` 的靜態檔、`/images/*` 都命中，靜態檔 `max-age`+`immutable` 即可快取）；圖片上傳 100KB 與 8.4MB 都成功（Hosting 沒擋；10MB 邊界沒測）；登入時 Console 的 COOP 警告來自 Google 彈窗，無害。
+      還沒做：① 部署用 CI（`deploy.yml` 加 `firebase deploy --only hosting`，WIF 登入，服務帳號加 Hosting 角色，CI 要先 `make hosting-build`）；② CSP 評估。
+      `trusted_proxies` 已改 2 並驗證（`variables.tf` 預設 2，revision `blog-00010-jpp`）：經 Hosting 時，正常與偽造 `X-Forwarded-For` 的請求都記到真實 IP；1 層時會記到 Google 位址 192.178.x.x。代價：**直打 `run.app` 並偽造 XFF 的人能決定 log 裡的 IP**（實測：偽造 1.2.3.4 就記 1.2.3.4），只影響 log 準確度。
       同時處理：安全標頭（`headers`：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Strict-Transport-Security`、`Permissions-Policy`；
       目前 `internal`、`cmd` 下都沒有設，2026-12-13 前端 session 發現）；以及評估讓 Hosting 直接送 `/static/`（字型移出 image，見 5.7）
 - [ ] 6.4　自訂網域 + SSL
@@ -311,6 +318,8 @@
       （目前只有 API 限制，沒有網域限制）。要包含 `localhost`、
       `cindle-blog.firebaseapp.com` 與正式網域
 - [ ] 6.5　驗證 CDN 真的有命中
+      （2026-12-13）CDN 命中已在預設網址驗證（見 6.3 的實測結果）；邊緣層決定為 Firebase Hosting（見 6.3）。剩：換成自訂網域後再驗一次，以及 `trusted_proxies=2` 的 log 驗證。
+      已知風險：`POST /api/cache/purge` 原設計「對 Firebase Hosting 發 purge」，但 Hosting **沒有官方文件化的清除快取 API**（只有社群提到的非官方 `PURGE` 方法）。上線不依賴它（頁面 `s-maxage=600`，最多舊 10 分鐘），做 2A.6 前要先定備案。
 - [ ] 6.6　Search Console 驗證與提交 sitemap
 - [ ] 6.7　一週後確認帳單為 $0
 

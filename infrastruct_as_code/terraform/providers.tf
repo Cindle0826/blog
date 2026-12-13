@@ -9,7 +9,7 @@ terraform {
     # 只有 firebase.tf 用到它，其餘一律走 GA provider。
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 7.0"
+      version = "~> 8.12"
     }
   }
 

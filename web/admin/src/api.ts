@@ -88,15 +88,18 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     return handle<T>(method, path, body)
   }
 
+  // FormData（上傳圖片）原樣送出，不能自己設 Content-Type：multipart 的 boundary
+  // 要由瀏覽器產生，手動寫了就會少掉 boundary，後端解析不出來。
+  const isForm = body instanceof FormData
   const send = async (forceRefresh: boolean) => {
     const token = await getIdToken(forceRefresh)
     return fetch(path, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   }
 
@@ -187,4 +190,19 @@ export async function createTag(slug: string, name: string): Promise<Tag> {
 
 export async function renameTag(slug: string, name: string): Promise<Tag> {
   return request<Tag>('PUT', `/api/tags/${encodeURIComponent(slug)}`, { name })
+}
+
+/** POST /api/uploads 的回應。path 是「/images/…」，直接寫進 markdown 就能用 */
+export interface UploadedImage {
+  path: string
+  width: number
+  height: number
+  bytes: number
+}
+
+/** 欄位名稱是 file；格式、大小的限制由後端再檢查一次（前端先縮圖，見 editor/imageUpload.ts） */
+export async function uploadImage(file: Blob, filename: string): Promise<UploadedImage> {
+  const form = new FormData()
+  form.append('file', file, filename)
+  return request<UploadedImage>('POST', '/api/uploads', form)
 }

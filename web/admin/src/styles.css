@@ -426,7 +426,9 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
 
 /* ── 編輯 ─────────────────────────────────────────────────── */
 
-.editor { max-width: var(--wrap-text); margin: 0 auto; }
+.editor { max-width: var(--wrap); margin: 0 auto; }
+/* 標題與欄位維持公開站的閱讀寬度；只有內文的左右分割與儲存列用滿整個寬度 */
+.editor > :not(.md-field):not(.editor__bar) { max-width: var(--wrap-text); }
 
 .back-link {
   display: inline-block;
@@ -470,6 +472,12 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
 .field__label { font-size: 0.8rem; font-weight: 500; color: var(--fg-muted); }
 .field__hint { font-size: 0.8rem; color: var(--accent); }
 .field__hint--note { color: var(--fg-subtle); }
+.field__hint--error { color: var(--danger); }
+.editor > .field__hint--error { margin: calc(var(--sp-1) * -1) 0 var(--sp-3); }
+
+.input[aria-invalid='true'] { border-color: var(--danger); }
+.input[aria-invalid='true']:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+.editor__title[aria-invalid='true'] { border-bottom-color: var(--danger); }
 
 .field--check {
   flex-direction: row;
@@ -499,7 +507,6 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
 }
 .slug-input .input { border-radius: 0 var(--radius) var(--radius) 0; min-width: 0; }
 
-.editor__body { min-height: 28rem; }
 
 /* 儲存列黏在底部：寫長文時不用捲回去找按鈕 */
 .editor__bar {
@@ -517,6 +524,130 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
 }
 .editor__state { display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: 0.85rem; }
 .editor__actions { display: flex; align-items: center; gap: var(--sp-4); }
+
+/* ── Markdown 編輯器：左邊寫、右邊即時預覽 ─────────────────── */
+
+.md-pane { display: flex; flex-direction: column; gap: var(--sp-3); }
+.md-pane__tabs { display: none; }
+
+.md-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  /* 兩欄各自捲動，左邊捲動時右邊跟著捲；高度固定才有東西可以對照 */
+  height: clamp(30rem, calc(100vh - 16rem), 60rem);
+}
+.md-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-5); }
+.md-note { font-size: 0.8rem; }
+.md-status { margin: 0; font-size: 0.85rem; color: var(--fg-muted); display: flex; gap: var(--sp-3); align-items: baseline; }
+.md-status--error { color: var(--danger, #b3261e); }
+
+.md-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.md-toolbar__group { display: flex; gap: var(--sp-1); }
+.md-toolbar__group + .md-toolbar__group { padding-left: var(--sp-3); border-left: 1px solid var(--border); }
+
+.md-btn {
+  padding: 0.2rem 0.5rem;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+.md-btn:hover { color: var(--fg); border-color: var(--border-strong); background: var(--bg-sunken); }
+.md-btn--mono { font-family: var(--font-code); }
+
+.md-editor {
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+.md-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.md-preview {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* 預覽的文章樣式：對應公開站 main.css 的「文章內文 .prose」。
+   公開站的字級用 --step-* 變數，後台沒有，所以這裡寫成固定值。 */
+.prose {
+  --code-bg: var(--bg-sunken);
+  --code-fg: var(--fg);
+  font-size: 1rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.prose > * + * { margin-top: var(--sp-5); }
+.prose :is(h1, h2, h3, h4) { font-family: var(--font-heading); line-height: 1.3; letter-spacing: -0.01em; }
+.prose h1 { font-size: 1.9rem; margin-top: var(--sp-7); }
+.prose h2 { font-size: 1.5rem; margin-top: var(--sp-7); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }
+.prose h3 { font-size: 1.2rem; margin-top: var(--sp-6); }
+.prose h4 { font-size: 1.05rem; margin-top: var(--sp-5); }
+.prose > :first-child { margin-top: 0; }
+.prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.prose :is(ul, ol) { padding-left: 1.4em; }
+.prose li + li { margin-top: 0.4em; }
+.prose li::marker { color: var(--fg-subtle); }
+.prose blockquote {
+  padding: var(--sp-2) 0 var(--sp-2) var(--sp-5);
+  border-left: 3px solid var(--accent);
+  color: var(--fg-muted);
+}
+.prose blockquote > * + * { margin-top: var(--sp-3); }
+.prose hr { border: none; border-top: 1px solid var(--border); margin-block: var(--sp-6); }
+.prose img { max-width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--border); display: block; margin-inline: auto; }
+.prose :not(pre) > code {
+  font-family: var(--font-code);
+  font-size: 0.875em;
+  padding: 0.15em 0.4em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  color: var(--code-fg);
+}
+.prose pre {
+  padding: var(--sp-4);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+.prose pre code { font-family: var(--font-code); background: none; padding: 0; color: var(--code-fg); }
+.prose table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.prose :is(th, td) { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); text-align: left; }
+.prose th { background: var(--bg-sunken); font-weight: 600; }
+.prose kbd {
+  font-family: var(--font-code);
+  font-size: 0.85em;
+  padding: 0.15em 0.45em;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg-elev);
+}
+
+/* 窄螢幕：兩欄放不下，改成「編輯／預覽」切換 */
+@media (max-width: 60rem) {
+  .md-pane__tabs { display: inline-flex; }
+  .md-split { grid-template-columns: 1fr; }
+  .md-note { display: none; }
+  .md-pane[data-pane='edit'] .md-col--preview,
+  .md-pane[data-pane='preview'] :is(.md-col--edit, .md-toolbar) { display: none; }
+}
 
 /* ── 窄螢幕 ───────────────────────────────────────────────── */
 

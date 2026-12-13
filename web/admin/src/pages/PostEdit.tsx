@@ -5,8 +5,10 @@ import {
   type PostDetail, type PostKind, type PostPatch,
 } from '../api'
 import { ErrorNotice } from '../components/ErrorNotice'
+import { MarkdownPane } from '../components/MarkdownPane'
 import { TagPicker } from '../components/TagPicker'
 import { formatDateTime, formatTime } from '../format'
+import { hasErrors, validateForm } from '../validate'
 import { KIND_LABEL, STATUS_LABEL } from './PostList'
 
 interface Form {
@@ -60,6 +62,8 @@ export function PostEdit() {
   const [saveError, setSaveError] = useState<unknown>(null)
   const [busy, setBusy] = useState<null | 'save' | 'publish' | 'delete'>(null)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const [titleTouched, setTitleTouched] = useState(false)
+  const [submitTries, setSubmitTries] = useState(0) // 按過儲存但被擋下來的次數，>0 才顯示「還沒填」類的錯誤
   const deletedRef = useRef(false) // 刪除後跳回列表，不要再問「確定要離開嗎」
 
   const load = useCallback(async () => {
@@ -79,7 +83,18 @@ export function PostEdit() {
   const base = useMemo(() => (post ? toForm(post) : EMPTY), [post])
   const patch = useMemo(() => diff(form, base), [form, base])
   const dirty = Object.keys(patch).length > 0
-  const canSave = form.title.trim() !== '' && (isNew || dirty) && busy === null
+  // 發布過的文章網址就固定了（見 FIRESTORE.md「slug 規則」）：網址一改，被收錄的排名和
+  // 外部連結都會斷掉。退回草稿也不會解鎖，因為那個網址已經公開過。
+  const slugLocked = post?.publishedAt != null
+
+  const errors = useMemo(() => validateForm(form, slugLocked), [form, slugLocked])
+  // 標題「還沒填」要等使用者離開欄位或按過儲存才提醒，不然一進新文章頁就一片紅；
+  // 網址有填但不合法則是立刻顯示（errors.slug 只在有填且不合法時才有值）。
+  const titleError = titleTouched || submitTries > 0 ? errors.title : undefined
+
+  // 不因為欄位不合法就把按鈕鎖住：灰掉的按鈕沒辦法告訴人為什麼。
+  // 改成讓人按下去，再把問題指出來，並把游標移到第一個有問題的欄位。
+  const canSave = (isNew || dirty) && busy === null
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -87,7 +102,10 @@ export function PostEdit() {
   }
 
   const save = useCallback(async (): Promise<PostDetail | null> => {
-    if (form.title.trim() === '') return null
+    if (hasErrors(errors)) {
+      setSubmitTries((n) => n + 1)
+      return null
+    }
     setBusy('save')
     setSaveError(null)
     try {
@@ -119,7 +137,7 @@ export function PostEdit() {
     } finally {
       setBusy(null)
     }
-  }, [form, isNew, post, dirty, patch, navigate])
+  }, [form, errors, isNew, post, dirty, patch, navigate])
 
   const togglePublish = async () => {
     if (!post) return
@@ -184,6 +202,12 @@ export function PostEdit() {
     else blocker.reset()
   }, [blocker])
 
+  // 被擋下來之後，把游標移到第一個有問題的欄位（錯誤訊息出現在欄位旁邊）
+  useEffect(() => {
+    if (submitTries === 0) return
+    document.querySelector<HTMLElement>('.editor [aria-invalid="true"]')?.focus()
+  }, [submitTries])
+
   if (loadError) {
     return (
       <>
@@ -202,15 +226,13 @@ export function PostEdit() {
   }
 
   const published = post?.status === 'published'
-  // 發布過的文章網址就固定了（見 FIRESTORE.md「slug 規則」）：網址一改，被收錄的排名和
-  // 外部連結都會斷掉。退回草稿也不會解鎖，因為那個網址已經公開過。
-  const slugLocked = post?.publishedAt != null
-
   return (
     <form className="editor" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <BackLink />
 
-      <TitleInput value={form.title} onChange={(v) => set('title', v)} autoFocus={isNew} />
+      <TitleInput value={form.title} onChange={(v) => set('title', v)} autoFocus={isNew}
+        error={titleError} onBlur={() => setTitleTouched(true)} />
+      {titleError && <p className="field__hint field__hint--error" id="title-error">{titleError}</p>}
 
       <div className="fields">
         <label className="field field--wide">
@@ -219,8 +241,10 @@ export function PostEdit() {
             <span className="slug-input__prefix">/posts/</span>
             <input className="input input--mono" value={form.slug} onChange={(e) => set('slug', e.target.value)}
               placeholder={isNew ? '留空會從標題產生' : ''} spellCheck={false} aria-label="網址"
-              readOnly={slugLocked} aria-describedby={slugLocked ? 'slug-locked' : undefined} />
+              readOnly={slugLocked} aria-invalid={errors.slug ? true : undefined}
+              aria-describedby={errors.slug ? 'slug-error' : slugLocked ? 'slug-locked' : undefined} />
           </span>
+          {errors.slug && <span className="field__hint field__hint--error" id="slug-error">{errors.slug}</span>}
           {slugLocked && (
             <span className="field__hint field__hint--note" id="slug-locked">發布過的文章不能改網址，舊連結才不會失效。</span>
           )}
@@ -257,11 +281,10 @@ export function PostEdit() {
           aria-label="摘要" />
       </label>
 
-      <label className="field">
+      <div className="field md-field">
         <span className="field__label">內文 <span className="muted">Markdown</span></span>
-        <textarea className="input input--area input--code editor__body" value={form.markdown}
-          onChange={(e) => set('markdown', e.target.value)} spellCheck={false} aria-label="內文（Markdown）" />
-      </label>
+        <MarkdownPane value={form.markdown} onChange={(v) => set('markdown', v)} />
+      </div>
 
       {saveError != null && <ErrorNotice error={saveError} />}
 
@@ -302,10 +325,12 @@ export function PostEdit() {
 
 // 標題用會自己長高的 textarea：中文長標題在單行 input 裡會被截掉，
 // 看不到完整標題就沒辦法判斷它好不好。Enter 不換行，標題本來就只有一行。
-function TitleInput({ value, onChange, autoFocus }: {
+function TitleInput({ value, onChange, autoFocus, error, onBlur }: {
   value: string
   onChange: (v: string) => void
   autoFocus: boolean
+  error?: string
+  onBlur: () => void
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -318,7 +343,8 @@ function TitleInput({ value, onChange, autoFocus }: {
 
   return (
     <textarea ref={ref} className="editor__title" rows={1} value={value} placeholder="標題" aria-label="標題"
-      autoFocus={autoFocus}
+      autoFocus={autoFocus} onBlur={onBlur}
+      aria-invalid={error ? true : undefined} aria-describedby={error ? 'title-error' : undefined}
       onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault() }} />
   )

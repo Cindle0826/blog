@@ -3,7 +3,7 @@
 //
 // 只在開發模式被動態 import，正式 build 不會包含這個檔案。
 
-import { ApiError, type PostDetail, type PostInput, type PostPage, type Tag } from './api'
+import { ApiError, type PostDetail, type PostInput, type PostPage, type Tag, type UploadedImage } from './api'
 import { isValidSlug } from './format'
 
 const now = Date.now()
@@ -61,6 +61,11 @@ function summary({ markdown: _m, cover: _c, createdAt: _cr, ...rest }: PostDetai
   return rest
 }
 
+/** 假上傳的圖：路徑 → blob URL。只有 mock 模式會寫入 */
+export const mockImages: Record<string, string> = {}
+// MarkdownPane 靠這個全域變數取得，不直接 import mock.ts，正式版才不會把假資料打包進去
+;(globalThis as { __mockImages?: Record<string, string> }).__mockImages = mockImages
+
 export async function handle<T>(method: string, path: string, body?: unknown): Promise<T> {
   await delay()
   const url = new URL(path, 'http://mock')
@@ -97,6 +102,27 @@ export async function handle<T>(method: string, path: string, body?: unknown): P
     }
     posts.push(created)
     return created as T
+  }
+
+  if (resource === 'uploads' && method === 'POST') {
+    const file = body instanceof FormData ? body.get('file') : null
+    if (!(file instanceof Blob)) {
+      throw new ApiError(400, 'invalid_request', '請用 multipart/form-data 上傳，欄位名稱為 file')
+    }
+    if (file.size > 10 * 1024 * 1024) throw new ApiError(413, 'invalid_request', '檔案傳送超過 10MB')
+    // 檔名含 fail 就模擬後端出錯，方便看失敗時編輯器怎麼處理
+    if (file instanceof File && file.name.includes('fail')) {
+      throw new ApiError(500, 'internal', '上傳圖檔至 GCS 出現問題（模擬）')
+    }
+    // 假資料沒有 /images 可以讀。回一條跟正式環境一樣短的路徑，圖本身放在記憶體裡的 blob URL，
+    // 預覽時由 MarkdownPane 換回來（見 mockImages）。重新整理頁面後這些圖就沒了，假資料本來就不留存。
+    const ext = file.type === 'image/jpeg' ? 'jpg' : file.type.slice('image/'.length)
+    const path = `/images/mock/${++seq}.${ext}`
+    mockImages[path] = URL.createObjectURL(file)
+    const bitmap = await createImageBitmap(file)
+    const res: UploadedImage = { path, width: bitmap.width, height: bitmap.height, bytes: file.size }
+    bitmap.close()
+    return res as T
   }
 
   const found = posts.find((p) => p.id === id)

@@ -26,8 +26,10 @@ func (b Base) JSONLD() any {
 	}
 }
 
-// websiteNode 描述整個網站。SearchAction 讓 Google 有機會在搜尋結果
-// 直接附上站內搜尋框。
+// websiteNode 描述整個網站。
+//
+// 刻意不宣告 SearchAction：站內搜尋是瀏覽器裡的 JS 在比對，爬蟲看到的是空頁面，
+// robots.txt 也禁止爬 /search；宣告了只會讓結構化資料與 robots 互相矛盾。
 func (b Base) websiteNode() map[string]any {
 	return map[string]any{
 		"@type":       "WebSite",
@@ -37,11 +39,6 @@ func (b Base) websiteNode() map[string]any {
 		"description": b.Site.Tagline,
 		"inLanguage":  b.Site.Lang,
 		"publisher":   map[string]any{"@id": b.Site.BaseURL + "/#person"},
-		"potentialAction": map[string]any{
-			"@type":       "SearchAction",
-			"target":      map[string]any{"@type": "EntryPoint", "urlTemplate": b.Site.BaseURL + "/search?q={search_term_string}"},
-			"query-input": "required name=search_term_string",
-		},
 	}
 }
 
@@ -89,9 +86,8 @@ func (b Base) articleNode() map[string]any {
 	} else if b.Meta.PublishedAt != nil {
 		n["dateModified"] = isoDate(*b.Meta.PublishedAt)
 	}
-	if b.Meta.OGImage != "" {
-		n["image"] = b.Meta.OGImage
-	}
+	// 跟 og:image 同一張（沒封面就是站台預設圖）；Google 的文章 rich result 要求有 image。
+	n["image"] = b.ResolvedOGImage()
 	if len(b.Meta.Keywords) > 0 {
 		n["keywords"] = b.Meta.Keywords
 	}

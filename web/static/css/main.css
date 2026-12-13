@@ -93,6 +93,13 @@ html {
   -webkit-text-size-adjust: 100%;
   scroll-padding-top: 1rem;
 }
+/* 頁內連結（目錄、標題旁的 #、跳到主要內容）用滑動的，不要瞬間跳過去。
+   系統設了「減少動態效果」的人不套用。
+   只在 html 有 can-glide 才生效，這個 class 由 app.js 在使用者第一次操作（點、按鍵、滾輪、觸控）時才加：
+   載入時網址帶 #錨點，瀏覽器會自己捲到那一節，那一下如果也是滑的，讀者一進來就看到頁面在跑。 */
+@media (prefers-reduced-motion: no-preference) {
+  html.can-glide { scroll-behavior: smooth; }
+}
 
 body {
   background: var(--bg);
@@ -156,6 +163,7 @@ mark {
   max-width: 68rem; margin-inline: auto; padding: 0 var(--m) 2rem;
 }
 .t-page--home { max-width: 78rem; }
+.t-page--post { max-width: 78rem; }
 
 .t-top {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
@@ -180,6 +188,18 @@ mark {
 .t-foot ul { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; }
 .t-foot a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 .t-page--home .t-foot ul { display: none; }   /* 首頁側欄已經有訂閱連結 */
+
+/* 回到最上面：固定在畫面右下角的一顆小方塊按鈕，只有文字。捲過一個畫面高度才出現（app.js）。
+   沒有圓角、沒有陰影、沒有圖示；滑鼠移上去跟目錄一樣是螢光筆黃。 */
+.t-totop {
+  position: fixed; right: var(--m); bottom: 1.25rem; z-index: 5;
+  padding: .6rem .9rem; min-height: 40px;
+  font: 500 var(--s-small)/1 var(--f-body); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--muted); border-radius: 0;
+  cursor: pointer;
+}
+.t-totop:hover { background: var(--hl); border-color: var(--ink); }
+.t-totop[hidden] { display: none; }   /* 窄螢幕那組規則會把 display 設成 inline-flex，蓋掉 hidden */
 
 /* ── 4. 時間線元件：一條線、一列一則 ─────────────────────── */
 
@@ -376,11 +396,52 @@ mark {
 .t-related a { font-family: var(--f-title); font-size: 1.05rem; }
 .t-related a:hover { text-decoration: underline; text-underline-offset: .2em; }
 
+/* 目錄：貼在右邊、跟著捲動。放得下才顯示（寬度夠才不會擠到內文），
+   窄螢幕不顯示——豎線上的標題點本身就是導覽。 */
+.toc { display: none; }
+@media (min-width: 78rem) {
+  /* 目錄的位置：整張白紙的右邊，上緣對齊內文、一路到白紙底部（內邊距跟 .t-sheet 的 padding 一致），
+     所以捲過上下篇與相關文章時，它還是貼在畫面上 */
+  .tpost-sheet { position: relative; }
+  .toc { display: block; position: absolute; top: clamp(24px, 4vw, 56px); bottom: 0; right: clamp(20px, 4vw, 56px); width: 13.5rem; }
+  /* 目錄停在畫面的垂直正中間：高度固定（--h），上緣放在「畫面一半高度減掉自己的一半」。
+     內容比 --h 短就在盒子裡置中，比 --h 長就只讓清單（ol）自己捲，標題「目錄」不動；
+     「目前這一節」會自動捲進可見範圍（app.js）。
+     --h 要扣掉頁尾與白紙底部的空間（約 17rem，矮視窗要多留一點才不會貼著白紙下緣），否則捲到最底時會被往上推。 */
+  .toc__in {
+    --h: min(calc(100dvh - 17rem), 30rem);
+    position: sticky; top: calc(50dvh - var(--h) / 2); height: var(--h);
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .toc ol {
+    min-height: 0; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--rule) transparent;
+  }
+  /* 目錄佔著右邊那一欄一路到白紙底部，上下篇與相關文章要讓出這一欄，不然文字會被蓋住 */
+  .has-toc :is(.tpost-nav, .t-related) { padding-right: calc(13.5rem + 2rem); }
+  .toc__h { flex: none; margin-bottom: .6rem; font: 500 var(--s-small)/1.6 var(--f-body); color: var(--muted); }
+  .toc ol { list-style: none; padding: 0; border-left: var(--edge); }
+  .toc li { margin: 0; }
+  .toc a {
+    display: block; margin-left: -1px; padding: .25rem .5rem .25rem .8rem;
+    border-left: 2px solid transparent; font-size: var(--s-small); line-height: 1.55; color: var(--muted);
+  }
+  .toc .toc__l3 a { padding-left: 1.6rem; }
+  .toc a:hover { background: var(--hl); color: var(--ink); }
+  .toc a[aria-current] { border-left-color: var(--accent); color: var(--ink); }
+  /* 全域的 focus 外框會往外伸 6px，但 ol 為了自己捲動有 overflow，會把左右伸出去的部分裁掉，所以改成往內縮 */
+  .toc a:focus-visible { outline-offset: -3px; }
+}
+/* 觸控裝置（例如橫放的 iPad Pro 也夠寬會顯示目錄）：點擊範圍至少 44px，跟其他連結一致 */
+@media (min-width: 78rem) and (pointer: coarse) {
+  .toc a { display: flex; align-items: center; min-height: 44px; }
+}
+
 /* ── 8. 窄螢幕、動態偏好、列印 ───────────────────────────── */
 
 /* 手指點得到：連結與按鈕至少 44px 高；列表標題用 padding＋負 margin 加大點擊範圍而不改變版面 */
 @media (max-width: 62rem), (pointer: coarse) {
-  .t-top a, .t-theme, .th-tags a, .th-links a, .t-more a, .tpost-nav a, .tp-filter button, .tag-index a, .pagination__link, .t-foot a, .t-related a {
+  .t-top a, .t-theme, .th-tags a, .th-links a, .t-more a, .tpost-nav a, .tp-filter button, .tag-index a, .pagination__link, .t-foot a, .t-related a, .t-totop {
     display: inline-flex; align-items: center; min-height: 44px;
   }
   .tag-index a { display: flex; }
@@ -415,7 +476,7 @@ mark {
   .t-list > li .t-dot, .th-hero .t-dot { animation: none; }
 }
 @media print {
-  .t-top, .t-foot, .tpost-nav, .pagination, .skip-link { display: none; }
+  .t-top, .t-foot, .tpost-nav, .pagination, .skip-link, .toc, .t-totop { display: none; }
   body { background: #fff; color: #000; }
   .t-sheet { border: 0; padding: 0; background: none; }
   .prose pre { white-space: pre-wrap; }

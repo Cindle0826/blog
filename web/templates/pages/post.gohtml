@@ -1,3 +1,5 @@
+{{ define "page-class" }} t-page--post{{ end }}
+
 {{ define "head-extra" }}
 {{- if .Post.HasCode }}<link rel="stylesheet" href="{{ asset "css/chroma.css" }}">{{ end }}
 {{ end }}
@@ -21,7 +23,7 @@
     {{- range $p.Tags }} <a href="/tags/{{ .Slug }}">#{{ .Slug }}</a>{{ end }}</p>
 </header>
 
-<div class="t-sheet tpost-sheet">
+<div class="t-sheet tpost-sheet{{ if gt (len $p.TOC) 1 }} has-toc{{ end }}">
   {{- with $p.Cover }}
   <figure class="tpost-cover">
     <img src="{{ .URL }}" alt="{{ .Alt }}" width="{{ .Width }}" height="{{ .Height }}"
@@ -38,6 +40,22 @@
     <article class="prose">{{ safeHTML $p.HTML }}</article>
     <div class="t-end" aria-hidden="true"><span class="t-date">讀完</span><span class="t-dot"></span></div>
   </div>
+
+  {{- /* 目錄：只有寬螢幕才顯示（見 main.css），貼在右邊跟著捲動，app.js 標出讀到哪一節。
+         放在整張白紙（.tpost-sheet）底下而不是內文底下：這樣捲到上下篇與相關文章時，目錄還是留在畫面上。
+         少於兩個標題的文章不需要。 */}}
+  {{- if gt (len $p.TOC) 1 }}
+  <nav class="toc" aria-label="文章目錄">
+    <div class="toc__in">
+      <p class="toc__h">目錄</p>
+      <ol>
+        {{- range $p.TOC }}
+        <li class="toc__l{{ .Level }}"><a href="#{{ .Anchor }}">{{ .Text }}</a></li>
+        {{- end }}
+      </ol>
+    </div>
+  </nav>
+  {{- end }}
 
   {{- if or $p.Prev $p.Next }}
   <nav class="tpost-nav" aria-label="上下篇">

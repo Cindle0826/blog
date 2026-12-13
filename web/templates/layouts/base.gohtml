@@ -97,6 +97,9 @@
     {{ template "footer" . }}
   </div>
 
+  {{- /* 回到最上面：捲過一個畫面高度才會出現（app.js 控制 hidden）。沒有 JS 就一直是 hidden，不會留下按不動的按鈕。 */}}
+  <button type="button" class="t-totop" data-to-top hidden>回到最上面</button>
+
   <script src="{{ asset "js/app.js" }}" defer></script>
   {{- block "body-extra" . }}{{ end }}
 </body>

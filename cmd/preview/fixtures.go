@@ -15,6 +15,12 @@ import (
 //go:embed sample.md
 var samplePostMD string
 
+// longPostMD 是一篇很長的文章（十幾個段落、程式碼、表格、清單），
+// 用來看目錄會不會一直停在畫面上、固定外框的文章頁捲動起來是否正常。
+//
+//go:embed long.md
+var longPostMD string
+
 // 這個檔案是假資料。真資料上線後它仍然有價值：
 // 改版面時不必連到 Firestore，而且內容刻意塞滿各種邊界情況
 // （超長標題、沒有封面、沒有摘要、中英混排、表格、程式碼），
@@ -69,6 +75,14 @@ func fixturePosts() []view.PostSummary {
 			Cover: &view.Image{
 				URL: "/static/img/placeholder-1.svg", Alt: "冷啟動時間分解圖", Width: 800, Height: 500,
 			},
+		},
+		{
+			Slug:        "building-this-blog",
+			Title:       "用 Go、Firestore 與 Cloud Run 架一個零成本的部落格",
+			Summary:     "從限制、架構、搜尋、快取到部署，把這個專案的每個決定與踩過的坑一次講完。",
+			Tags:        []view.Tag{tagGo, tagGCP},
+			PublishedAt: daysAgo(1),
+			ReadingMin:  14,
 		},
 		{
 			Slug:        "firestore-cost-trap",
@@ -238,7 +252,11 @@ func fixturePost(site view.Site, slug string) view.PostVM {
 	updated := daysAgo(1)
 
 	// 內文用真的 markdown.Render 轉出來，預覽看到的就是後台存檔後的真實輸出
-	rendered, err := markdown.Render(samplePostMD)
+	md := samplePostMD
+	if slug == "building-this-blog" {
+		md = longPostMD
+	}
+	rendered, err := markdown.Render(md)
 	if err != nil {
 		panic(err) // 預覽伺服器的假資料壞了就直接炸，比顯示空白頁好找
 	}

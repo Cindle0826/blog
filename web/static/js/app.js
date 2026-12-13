@@ -1,13 +1,43 @@
 /* 公開站的全部 JavaScript。
  *
  * 刻意保持極小：整站的互動只有「切換主題」「導覽列高亮」
- * 「列表依種類篩選」「文章閱讀進度」四件事。內容本身完全不需要 JS 就能讀，
+ * 「列表依種類篩選」「文章閱讀進度」「回到最上面」等幾件事。內容本身完全不需要 JS 就能讀，
  * 這是 SEO 與 Core Web Vitals 的基本盤。 */
 
 (function () {
   'use strict';
 
   const root = document.documentElement;
+
+  /* ── 頁內連結的滑動 ───────────────────────────────────
+     CSS 的 scroll-behavior: smooth 要等使用者第一次操作之後才開（原因見 main.css），
+     不然從外部連結帶著 #錨點進來時，載入那一下的捲動也會變成慢慢滑。 */
+  const glideEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  const enableGlide = function () {
+    root.classList.add('can-glide');
+    glideEvents.forEach(function (e) { window.removeEventListener(e, enableGlide); });
+  };
+  glideEvents.forEach(function (e) { window.addEventListener(e, enableGlide, { passive: true }); });
+
+  /* ── 回到最上面 ─────────────────────────────────────────
+     捲過一個畫面高度才顯示。點下去用 scrollTo，要不要滑過去由 CSS 的 scroll-behavior 決定
+     （上面那段：第一次操作之後才開、減少動態效果的人不開）。
+     捲到最上面之後按鈕會消失，所以把鍵盤焦點移到頁首的站名連結，不然焦點會掉到 body。 */
+  const toTop = document.querySelector('[data-to-top]');
+  if (toTop) {
+    const syncToTop = function () {
+      const hide = window.scrollY < window.innerHeight;
+      if (toTop.hidden !== hide) toTop.hidden = hide;
+    };
+    window.addEventListener('scroll', syncToTop, { passive: true });
+    window.addEventListener('resize', syncToTop);
+    syncToTop();
+    toTop.addEventListener('click', function () {
+      window.scrollTo({ top: 0 });
+      const home = document.querySelector('.t-top a');
+      if (home) home.focus({ preventScroll: true });
+    });
+  }
 
   /* ── 主題切換 ──────────────────────────────────────────
      初始值已經由 base.gohtml 裡的 inline script 設好了（避免閃白），
@@ -93,14 +123,81 @@
       t.textContent = Math.floor(sec / 60) + ':' + pad(sec % 60);
       h.insertBefore(t, h.firstChild);
     });
+    /* 目錄：標出讀到哪一節（最後一個已經捲過畫面 40% 位置的標題） */
+    const tocLinks = {};
+    body.closest('.tpost-sheet').querySelectorAll('.toc a').forEach(function (a) {
+      /* 錨點含單獨的 % 時 decodeURIComponent 會丟錯，整段（連閱讀進度）都會中止，所以包起來 */
+      let id = a.getAttribute('href').slice(1);
+      try { id = decodeURIComponent(id); } catch (e) { /* 用原字串 */ }
+      tocLinks[id] = a;
+    });
+    let current = null;
+    /* 點目錄會「滑」過去，途中會經過中間每一節；若讓標示跟著跑，目錄會一路閃過去。
+       所以點下去的當下就把標示放在被點的那一項，並鎖住，等捲動結束再解開：
+       有 scrollend 事件的瀏覽器就等它；沒有的（舊版 Safari）改成 150ms 沒有新的 scroll 就算結束。
+       鎖不能無限期：點的位置如果已經在畫面上、根本不會捲動，就靠點擊時設的 1.5 秒計時器解開；
+       另外不管怎樣，3 秒後一定解開。 */
+    let locked = false;
+    let unlockTimer = 0;
+    let capTimer = 0;
+    let scrolled = false; /* 點下去之後有沒有真的開始捲：之前那次捲動的 scrollend 可能剛好在這時才到，不能拿來解鎖 */
+    const hasScrollEnd = 'onscrollend' in window;
+    const release = function () {
+      locked = false;
+      clearTimeout(unlockTimer);
+      clearTimeout(capTimer);
+      update();
+    };
+    const setCurrent = function (link) {
+      if (link === current) return;
+      if (current) current.removeAttribute('aria-current');
+      if (link) {
+        link.setAttribute('aria-current', 'location');
+        /* 目錄比畫面長的時候，讓目前這一項留在可見範圍內。
+           不用 scrollIntoView：它會連整頁一起捲，把讀者正在看的內文推走 */
+        const box = link.closest('ol');
+        if (box && box.scrollHeight > box.clientHeight) {
+          const top = link.getBoundingClientRect().top - box.getBoundingClientRect().top;
+          if (top < 0 || top + link.offsetHeight > box.clientHeight) box.scrollTop += top - box.clientHeight / 2;
+        }
+      }
+      current = link;
+    };
+    const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    body.closest('.tpost-sheet').querySelectorAll('.toc a').forEach(function (a) {
+      a.addEventListener('click', function () {
+        if (!smooth.matches) return; /* 減少動態效果：瞬間跳，標示照平常的方式更新 */
+        locked = true;
+        scrolled = false;
+        setCurrent(a);
+        clearTimeout(unlockTimer);
+        unlockTimer = setTimeout(release, 1500);
+        clearTimeout(capTimer);
+        capTimer = setTimeout(release, 3000);
+      });
+    });
     const update = function () {
       const rect = prose.getBoundingClientRect();
       const mid = window.innerHeight * 0.4;
       const p = Math.max(0, Math.min(1, (mid - rect.top) / rect.height));
       body.style.setProperty('--p', p.toFixed(4));
-      heads.forEach(function (h) { h.classList.toggle('done', h.getBoundingClientRect().top < mid); });
+      let last = null;
+      heads.forEach(function (h) {
+        const passed = h.getBoundingClientRect().top < mid;
+        h.classList.toggle('done', passed);
+        if (passed) last = h;
+      });
+      if (!locked) setCurrent(last ? tocLinks[last.id] || null : null);
     };
-    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('scroll', function () {
+      if (locked) {
+        scrolled = true;
+        clearTimeout(unlockTimer);
+        if (!hasScrollEnd) unlockTimer = setTimeout(release, 150);
+      }
+      update();
+    }, { passive: true });
+    window.addEventListener('scrollend', function () { if (locked && scrolled) release(); });
     window.addEventListener('resize', update);
     update();
   }

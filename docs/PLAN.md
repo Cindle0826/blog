@@ -158,7 +158,13 @@
 - [ ] 2B.9　依回饋調整：**時間線主題**（2026-12-10 取代 2026-10-25 的 E／米色，評估過程見 [`DESIGN-SKILLS-EVAL.md`](DESIGN-SKILLS-EVAL.md) 最後一節）
       設計：一條細線貫穿全站，日期寫在線外，實心方點＝文章、空心點＝筆記、間距＝相隔天數，最新一則與「現在」用玫瑰色，標題用黃色螢光筆。
       不用照片、不用插畫。色票 plaster-rose（`#f6f0eb` / `#ebe0d9` / `#2c2325` / `#9a3c4c`）、螢光筆黃 `#f6e6a2`；
-      字型 Newsreader＋霞鶩文楷（標題）、Hanken Grotesk＋思源黑體（內文）、IBM Plex Mono（程式碼）。取捨：文章頁沒有目錄（細線上的標題節點取代它）、置頂不特別標示。
+      字型 Newsreader＋霞鶩文楷（標題）、Hanken Grotesk＋思源黑體（內文）、IBM Plex Mono（程式碼）。取捨：置頂不特別標示。（原本「文章頁沒有目錄」，2026-12-13 改了：寬螢幕在右側加貼著捲動的目錄，見下）
+      2026-12-13：文章頁右側加浮動目錄（`post.gohtml` 的 `nav.toc`、`main.css` 第 7 節、`app.js` 標出讀到哪一節）。
+      只在視窗 ≥ 78rem（1248px）顯示，文章頁寬度同首頁放寬到 78rem；窄螢幕不顯示，標題點本身就是導覽；少於兩個標題不顯示。資料早就有（`store.Post.TOC` → `view.TOCItem`），只是模板沒用。
+      手機／平板尚無目錄，若要補，做法是文章頂端一個可收合的「目錄」。
+      同日試過「固定外框」（頁首頁尾固定、只有 `<main>` 自己捲），cindle 看過後決定改回整頁捲動，已移除；目錄改放在 `.tpost-sheet` 底下，捲到上下篇、相關文章時也不會離開畫面。
+      點目錄會平滑捲過去（`html.can-glide`，由 `app.js` 在使用者第一次操作後才加，所以帶 `#錨點` 載入時不會有動畫；系統設了減少動態效果就不滑）；捲動期間目前節的標示鎖在被點的那一項。另有「回到最上面」按鈕（`base.gohtml` 的 `.t-totop`，捲過一個畫面高才出現）。
+      預覽新增一篇長文 `cmd/preview/long.md`（slug `building-this-blog`，十幾節）用來測捲動與目錄。
       已完成（2026-12-10～11）：
   - 首頁、列表、文章、關於、搜尋、404 已搬進正式模板（`web/templates`、`web/static/css/main.css`、`web/static/js/app.js`），含深色版
   - view 層：`PostSummary.Kind`、`BuildTimeline`、`ListVM.Mixed()`，有測試

@@ -363,7 +363,7 @@ mark {
 .tpost-body .prose :is(h2, h3).done::after { background: var(--accent); border-color: var(--accent); }
 /* 點旁邊寫「讀到這裡大約過了多久」 */
 .t-min { position: absolute; top: .45em; right: calc(100% + var(--node) + var(--gap) + var(--gap)); width: var(--date-w); text-align: right; font: 400 .75rem/1.6 var(--f-num); color: var(--muted); }
-.prose .anchor { margin-left: .4em; color: var(--muted); text-decoration: none; transition: color .2s; }
+.prose .anchor { margin-left: .4em; color: var(--muted); text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .28em; transition: color .2s; }
 .prose :is(h2, h3):hover .anchor, .prose .anchor:focus-visible { color: var(--accent); }
 .prose strong { font-weight: 700; }
 .prose em { font-style: normal; font-weight: 500; text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .28em; }

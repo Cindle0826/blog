@@ -168,7 +168,7 @@
   - 標籤頁橫線版（每個標籤一條線）：後端要能一次給「每個標籤底下每則的發布日期」，參考演算法是 `cmd/preview/directions.go` 的 `buildLanes`；
     現在標籤頁是「名稱＋數量」的簡單清單
   - 後台（`web/admin`）套同一組色票
-  - 字型自架（5.7）：目前四個字型都從 Google Fonts 載入
+  - ~~字型自架（5.7）~~：已完成（2026-12-13）
       已知不處理：taste-skill 檢查器（`consistency.mjs`）約 35 個 FAIL 全是官網規則與預覽假連結，不為了過關改設計；可近用性類的已清掉。
       後端側的小問題見 2A.3
 
@@ -252,9 +252,15 @@
   - [x] ② handler：`publicPosts` 介面加 `ListAllPublished`，寫 `Robots`、`Sitemap`（規格：`internal/handler/public_sitemap_test.go` 開頭的說明）
   - [x] ③ `Register` 加 `GET /sitemap.xml`（`s-maxage=3600`）與 `GET /robots.txt`（`s-maxage=86400`）
 - [ ] 5.5　Atom feed　`cindle`　**【上線後】**
-      做好之後記得把 `<link rel="alternate" type="application/atom+xml">` 補回 `web/templates/layouts/base.gohtml` 的 head（2026-12-13 為了不指向 404 先拿掉，檔案裡留了註解標出位置）。
 - [ ] 5.6　OG 圖自動產生　`cindle`（版型由 Claude 提供）　**【上線後】**
-- [ ] 5.7　字型自架 + subset + preload　`Claude`　**【上線前】**（cindle 不熟，由 Claude 做，做完再講解）
+- [x] 5.7　字型自架 + subset + preload　`Claude`　**【上線前】**（2026-12-13；cindle 不熟，由 Claude 做，做完再講解）
+      `python3 scripts/build-fonts.py` 從 Fontsource（npm，OFL-1.1，版本釘在腳本裡）取出 woff2 → `web/static/fonts/`（219 個檔、8.7MB，授權文字在 `LICENSES/`），
+      並產生兩個 CSS：`fonts.css`（西文＋字型堆疊，6KB，擋渲染）、`fonts-cjk.css`（中文切片宣告，216KB，用 `media="print"` 技巧不擋渲染）。
+      「subset」＝ Fontsource 已經依字頻把中文字型切成約 110 個小檔，每個用 `unicode-range` 宣告涵蓋的字，瀏覽器只下載頁面用到的字所在的切片，不必自己維護字表。
+      preload 兩個西文主力字型（網址不能帶 `?v=`，要跟 CSS 裡的一樣）；已移除 Google Fonts 的 preconnect 與 `@import`，頁面不再連任何外部網域（已在瀏覽器驗證）。
+      **留給 5.8 判斷的取捨**：首頁實際載入約 12 個思源黑體切片＋11 個霞鶩文楷切片，中文字型合計約 1.7MB（有快取、`immutable`，只影響第一次造訪）。
+      若 Lighthouse 行動版效能不夠，選項：(a) 內文改用系統黑體（零下載，各平台長相不同）(b) 只留最常用的切片，冷僻字退回系統字型 (c) 標題字型也退回系統宋體。
+      **image 大小**：字型被 `go:embed` 進執行檔，壓縮後 22.4MB（原本 13.6MB），超過 6.1 的 20MB 目標；之後 6.3 若讓 Firebase Hosting 直接送 `/static/`，可以把字型移出 image
 - [ ] 5.8　Lighthouse 調校（目標 SEO 100 / Perf 95+）　`Claude`　**【上線前】**（同上）
 - [x] 5.9　站內搜尋（`/search-index.json` + `js/search.js`）　`兩邊`　**【上線前】**（2026-12-13 從上線後提前：不然導覽列的搜尋連結是打不了字的空頁）
   - [x] ① 前端：`web/static/js/search.js`、`pages/search.gohtml`、預覽用的假索引（`cmd/preview`）　`Claude`（沒用 MiniSearch：它的斷詞器對中文無效，而且幾百篇文章用不到倒排索引，改成自己寫的「字串包含 + 欄位加權」比對）
@@ -268,8 +274,22 @@
       未壓縮 62.7MB、**壓縮後 13.6MB**（Cloud Run 與 registry 看的是壓縮後）。`BUILD_TAG` 變成 `BLOG_BUILD_TAG`，靜態檔網址的 `?v=` 靠它換版。
       已驗證：build 成功、以非 root 執行、缺 `GOOGLE_CLOUD_PROJECT` 時給出清楚的設定錯誤、補上後走到 Firebase 憑證那一步才停（Cloud Run 的服務帳號會提供，本機容器沒有）。
       還沒驗證：容器內連 Firestore 跑完整請求（要在 Cloud Run 上看）
+- [ ] 6.1b　GitHub Actions 部署流程（2026-12-13 記下，預計 12-14 做）　`Claude 寫`　**【上線前】**
+      cindle 的要求：**打好版本之後再觸發**（不是每次 push 都部署）；觸發條件要跟 image 的 tag 對得上。
+      待問清楚再寫：觸發是「push git tag（例如 `v1.2.3`）」還是手動／別的方式？image 的 tag 要不要等於 git tag（`BUILD_TAG` 也用它，靜態檔網址的 `?v=` 才會跟著換）？
+      參考 cindle 的 line-bot-ledger：`.github/workflows/webhook.yml` 與 `deploy/webhook/cloudbuild.yaml`（build 在 Cloud Build 的 amd64 機器上，push 到 Artifact Registry，再部署 Cloud Run）。
+      要決定：GitHub 如何驗證到 GCP（建議 Workload Identity Federation，不放金鑰檔）、image 放哪個 Artifact Registry。這台沒有 `gh`，建 repo 與設定 secrets 要 cindle 在網頁上做
 - [ ] 6.2　部署 Cloud Run（`min-instances=0`、256Mi）　**【上線前】**
+- [ ] 6.2b　安全標頭 + Logger 取真實 IP　`cindle 寫後端`、`Claude 寫規格測試`　**【上線前】**（2026-12-13）
+      規格已寫好：`internal/handler/middleware_security_test.go`、`middleware_clientip_test.go`（已用參考實作＋變異測試驗證，參考實作不留在 repo）。
+      ① `SecurityHeaders(secure bool) func(http.Handler) http.Handler`：nosniff、X-Frame-Options DENY、Referrer-Policy、Permissions-Policy；secure 時加 HSTS（不加 preload）。放程式裡而不是 firebase.json，因為頁面是動態回應。
+      ② `ClientIP(r *http.Request, proxies int) string`：proxies = 前面可信代理層數，從 X-Forwarded-For **右邊**數第 proxies 個；0 層完全不信標頭；取不到退回 RemoteAddr。Logger 改用它。
+      ③ 設定值：`BLOG_TRUSTED_PROXIES`（預設 0）、secure 由「非 Dev」決定；main.go 組裝順序 `Logger → Recover → SecurityHeaders → root`。
+      ④ 部署後（6.5）看 log 驗證層數：Cloud Run 直連是 1，經 Firebase Hosting 是 2，數字不對 log 的 IP 會是 Google 的位址。
+      ⑤ 不在這一版：Content-Security-Policy（頁面有 inline script 與 onload，要先決定雜湊或 nonce），留在 6.3 評估。
 - [ ] 6.3　`firebase.json` rewrite 設定　**【上線前】**
+      同時處理：安全標頭（`headers`：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Strict-Transport-Security`、`Permissions-Policy`；
+      目前 `internal`、`cmd` 下都沒有設，2026-12-13 前端 session 發現）；以及評估讓 Hosting 直接送 `/static/`（字型移出 image，見 5.7）
 - [ ] 6.4　自訂網域 + SSL
 - [ ] 6.4b　把 `cindle.dev` 加進 Firebase 的**授權網域**
       （Authentication → 設定 → 授權網域）。漏了的話正式站的登入會被擋。

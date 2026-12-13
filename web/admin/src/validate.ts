@@ -36,3 +36,15 @@ export function validateForm(form: { title: string; slug: string }, slugLocked: 
   }
   return errors
 }
+
+/**
+ * 內文裡沒有 alt 的圖片張數：`![](網址)`，括號裡空的或只有空白。
+ * alt 是給螢幕閱讀器與搜尋引擎看的圖說；沒填的圖，兩者都不知道圖在講什麼。
+ * 程式碼區塊與行內程式碼裡的不算（教學文章常會把 `![](…)` 當範例寫出來）。
+ */
+export function countImagesWithoutAlt(markdown: string): number {
+  const text = markdown
+    .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
+    .replace(/`[^`\n]*`/g, '')
+  return (text.match(/!\[\s*\]\(/g) ?? []).length
+}

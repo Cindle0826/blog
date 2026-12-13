@@ -9,7 +9,7 @@ import { pagesAffected, purgeQuietly } from '../purge'
 import { MarkdownPane } from '../components/MarkdownPane'
 import { TagPicker } from '../components/TagPicker'
 import { formatDateTime, formatTime } from '../format'
-import { hasErrors, validateForm } from '../validate'
+import { countImagesWithoutAlt, hasErrors, validateForm } from '../validate'
 import { KIND_LABEL, STATUS_LABEL } from './PostList'
 
 interface Form {
@@ -97,6 +97,8 @@ export function PostEdit() {
   // 不因為欄位不合法就把按鈕鎖住：灰掉的按鈕沒辦法告訴人為什麼。
   // 改成讓人按下去，再把問題指出來，並把游標移到第一個有問題的欄位。
   const canSave = (isNew || dirty) && busy === null
+
+  const imagesWithoutAlt = useMemo(() => countImagesWithoutAlt(form.markdown), [form.markdown])
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -292,6 +294,12 @@ export function PostEdit() {
       <div className="field md-field">
         <span className="field__label">內文 <span className="muted">Markdown</span></span>
         <MarkdownPane value={form.markdown} onChange={(v) => set('markdown', v)} />
+        {imagesWithoutAlt > 0 && (
+          <span className="field__hint field__hint--note" role="status">
+            有 {imagesWithoutAlt} 張圖片沒有說明文字：把 ![] 的方括號裡填上這張圖在講什麼，
+            螢幕閱讀器和搜尋引擎才看得懂（不影響儲存）。
+          </span>
+        )}
       </div>
 
       {saveError != null && <ErrorNotice error={saveError} />}

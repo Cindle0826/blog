@@ -116,12 +116,17 @@ export function insertImages(view: EditorView, files: File[], pos: number | null
     userEvent: 'input.paste',
   })
 
-  const replace = (marker: string, insert: string) => {
+  const replace = (marker: string, insert: string, focusAlt = false) => {
     if (!view.dom.isConnected) return // 離開編輯頁了
     const i = view.state.doc.toString().indexOf(marker)
     if (i < 0) return
+    // 游標還停在這張圖後面（沒有跑去別處打字）才把它移進 ![] 的括號裡，
+    // 這樣貼完圖直接打圖說；使用者已經在別處編輯就不要搶游標。
+    const head = view.state.selection.main.head
+    const justAfter = head >= i + marker.length && head <= i + marker.length + 2
     view.dispatch({
       changes: { from: i, to: i + marker.length, insert },
+      ...(focusAlt && justAfter ? { selection: { anchor: i + 2 } } : {}),
       // 不進復原紀錄：不然「復原」會變回佔位文字，那是個再也不會有人替它換掉的假狀態
       annotations: Transaction.addToHistory.of(false),
     })
@@ -133,7 +138,7 @@ export function insertImages(view: EditorView, files: File[], pos: number | null
       try {
         const { blob, name } = await prepareImage(file)
         const uploaded = await uploadImage(blob, name)
-        replace(marker, `![](${uploaded.path})`)
+        replace(marker, `![](${uploaded.path})`, jobs.length === 1)
       } catch (e) {
         replace(marker, '')
         status.fail(e instanceof ImageError || e instanceof ApiError ? e.message : '上傳失敗，請再試一次。')

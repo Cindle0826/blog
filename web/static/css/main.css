@@ -178,6 +178,7 @@ mark {
 .t-top a:hover, .t-theme:hover { text-decoration: underline; text-decoration-thickness: .1em; text-underline-offset: .22em; }
 .t-top .nav__link[aria-current='page'] { background: linear-gradient(transparent 62%, var(--hl) 62%); }
 .t-theme { padding: 0; font: inherit; }
+.t-menu { display: none; }   /* 只有手機才用得到，見 max-width: 40rem 那一段 */
 :root[data-theme='dark'] .t-theme__to-dark,
 :root:not([data-theme='dark']) .t-theme__to-light { display: none; }
 
@@ -479,24 +480,52 @@ mark {
   .th-hero { padding-block: 56px 40px; }
 }
 @media (max-width: 40rem) {
-  :root { --date-w: 3.6rem; --gap: .7rem; }
+  /* 手機的左邊欄收窄：日期欄只要放得下「12.13」，原本的 3.6rem 讓文字欄少了約五分之一。
+     首頁開場那格的「今天 12.14」放不下一行，讓它折成兩行。 */
+  :root { --date-w: 2.6rem; --gap: .6rem; }
   .t-date { font-size: .7rem; }
-  /* 頁首收成一列：站名與搜尋在左邊，導覽列縮成一個小窗口靠右放，一次只露出「文章」和下一個項目的一半，
-     其餘的用手指往左滑才看得到。被切掉一半的項目是第一個提示，第一次來訪時 app.js 會再輕輕滑一下示範
-     （不用漸層遮罩：這站不用漸層）。捲軸藏起來，滑得動就夠了。 */
-  .t-top { flex-wrap: nowrap; align-items: center; }
-  .t-brand { flex: none; align-items: center; }
-  .t-top nav {
-    flex: 0 1 6.25rem; min-width: 0; margin: 0 0 0 auto;
-    justify-content: flex-start; align-items: center;
-    overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity; scrollbar-width: none;
+  .is-today .t-date { white-space: normal; line-height: 1.35; }
+  /* 文章頁是讀長文的地方：白紙左右的內距縮小，文章內文旁邊的日期欄整個拿掉
+     （「0:00」「讀完」和標題旁的分鐘數只是裝飾，兩邊都藏起來），豎線貼著左邊，文字欄從約六成寬長到八成。 */
+  .t-sheet { padding-inline: 16px; }
+  .tpost-body { --date-w: 0px; --rail-x: calc(var(--gap) + var(--node) / 2); }   /* --rail-x 在 :root 就算好了，得在這裡重算 */
+  .tpost-body .t-date, .tpost-body .t-min { display: none; }
+  /* 手機的頁首：站名與搜尋在左，右邊一顆選單鈕，點開才在頁首底下展開整份導覽（直排，一列 48px）。
+     選單鈕由 app.js 啟用（加上 has-menu）；沒有 JS 的話導覽列照常攤開在第二列，不會藏起來。 */
+  .t-top { align-items: center; }
+  .t-brand { align-items: center; }
+  .t-top nav { flex-basis: 100%; justify-content: space-between; margin-top: .4rem; }
+  .t-menu {
+    display: inline-grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px 0 auto; padding: 0;
+    color: var(--ink); background: none; border: 0; border-radius: 0; cursor: pointer;
   }
-  .t-top nav::-webkit-scrollbar { display: none; }
-  .t-top nav a, .t-theme { padding-inline: 14px; }
-  .t-top nav > * { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  .t-menu[hidden] { display: none; }
+  .t-menu svg { fill: none; stroke: currentColor; stroke-width: 1.75; }
+  .t-menu__x, .t-menu[aria-expanded='true'] .t-menu__bars { display: none; }
+  .t-menu[aria-expanded='true'] .t-menu__x { display: inline; }
+  .t-top.has-menu { position: relative; z-index: 20; }
+  .t-top.has-menu nav { display: none; }
+  /* 展開時選單浮在內容上面，不把文章往下擠：選單底下整頁蓋一層半透明的深色，點一下就收起。
+     疊的順序（都在頁首自己的層裡）：深色遮罩 → 頁首底色（讓站名與按鈕不被遮罩壓暗）→ 頁首內容與選單。 */
+  .t-top.has-menu.is-open::after { content: ''; position: fixed; inset: 0; z-index: -2; background: color-mix(in srgb, #1b1517 45%, transparent); }
+  .t-top.has-menu.is-open::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--m)); z-index: -1; background: var(--bg); }
+  .t-top.has-menu.is-open nav {
+    display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 0;
+    position: absolute; top: 100%; left: calc(-1 * var(--m)); right: calc(-1 * var(--m)); padding-inline: var(--m);
+    background: var(--bg); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule);
+  }
+  :root:has(.t-top.is-open) { overflow: hidden; }   /* 選單開著時，後面的頁面不跟著捲 */
+  .t-top.has-menu nav > * { justify-content: flex-start; min-height: 48px; padding-inline: 2px; font-size: 1rem; border-bottom: 1px solid var(--rule); }
+  .t-top.has-menu nav > :last-child { border-bottom: 0; }
+  .t-top.has-menu .t-theme__to-dark::before, .t-top.has-menu .t-theme__to-light::before { content: '切換成'; }   /* 單獨一個「深色」看不出是在做什麼 */
+  /* 目前所在頁：左邊一條強調色的短槓加粗體，不用整列的螢光筆（整列太寬） */
+  .t-top.has-menu nav .nav__link[aria-current='page'] { background: none; font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); padding-left: 14px; }
   .tpost-nav { grid-template-columns: 1fr; padding-left: 0; }
   .tpost-nav a:last-child { text-align: left; }
+  /* 觸控目標那條規則把上下篇的連結變成 flex，「前一則」標籤就跑到標題旁邊去了：讓它疊在標題上面 */
+  .tpost-nav a { flex-direction: column; align-items: flex-start; justify-content: center; }
+  .t-related li { gap: .6rem; }
+  .t-related time { width: 2.6rem; font-size: .7rem; }
   .t-related, .tpost-cover { padding-left: 0; }
   .prose pre { margin-right: 0; }
 }

@@ -39,27 +39,29 @@
     });
   }
 
-  /* ── 手機版導覽列的滑動提示 ─────────────────────────────
-     手機上導覽列只露出一小段，其餘要往左滑（見 main.css 的 max-width: 40rem）。
-     第一次來訪時輕輕往左滑一下再滑回來，示範「這裡可以滑」；使用者自己碰過導覽列、
-     或看過一次之後就不再示範（記在 localStorage）。減少動態效果的人不示範，
-     被切掉一半的項目本身就是提示。 */
-  const nav = document.querySelector('.t-top nav');
-  if (nav && nav.scrollWidth > nav.clientWidth + 8 &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    let hinted = false;
-    try { hinted = !!localStorage.getItem('nav-hinted'); } catch (e) { /* 當作沒看過 */ }
-    if (!hinted) {
-      const done = function () {
-        try { localStorage.setItem('nav-hinted', '1'); } catch (e) { /* 存不了就下次再示範 */ }
-      };
-      let timer = setTimeout(function () {
-        if (nav.scrollLeft > 4) { done(); return; }   /* 已經因為「目前所在頁」捲過了，不再示範 */
-        nav.scrollTo({ left: 56, behavior: 'smooth' });
-        timer = setTimeout(function () { nav.scrollTo({ left: 0, behavior: 'smooth' }); done(); }, 900);
-      }, 900);
-      nav.addEventListener('touchstart', function () { clearTimeout(timer); done(); }, { once: true, passive: true });
-    }
+  /* ── 手機版選單 ─────────────────────────────────────────
+     手機上導覽列收進一顆選單鈕（樣式見 main.css 的 max-width: 40rem）。
+     這裡才把鈕打開（拿掉 hidden）並加上 has-menu；JS 失敗或沒載入時，導覽列照常攤開。
+     點鈕展開／收起，點遮罩或按 Esc 收起（Esc 會把焦點還給鈕）；選單展開時才有 aria-expanded=true。 */
+  const header = document.querySelector('.t-top');
+  const nav = document.getElementById('site-nav');
+  const menu = header && header.querySelector('.t-menu');
+  if (header && nav && menu) {
+    const set = function (open) {
+      header.classList.toggle('is-open', open);
+      menu.setAttribute('aria-expanded', String(open));
+      menu.setAttribute('aria-label', open ? '收起選單' : '選單');
+    };
+    menu.hidden = false;
+    header.classList.add('has-menu');
+    menu.addEventListener('click', function () { set(!header.classList.contains('is-open')); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && header.classList.contains('is-open')) { set(false); menu.focus(); }
+    });
+    /* 點選單以外的地方（遮罩、站名、搜尋）就收起；點選單裡的連結照常換頁 */
+    document.addEventListener('click', function (e) {
+      if (header.classList.contains('is-open') && !nav.contains(e.target) && !menu.contains(e.target)) set(false);
+    });
   }
 
   /* ── 主題切換 ──────────────────────────────────────────
@@ -96,11 +98,6 @@
     const href = link.getAttribute('href');
     if (href === '/' ? path === '/' : path.startsWith(href)) {
       link.setAttribute('aria-current', 'page');
-      /* 手機版導覽列只露出一小段：目前所在頁如果被藏在右邊，捲到看得見的位置，
-         不然讀者看不到「我在這裡」的標示。桌機版導覽列不能捲，delta 是 0，什麼都不會發生。 */
-      if (nav && nav.contains(link)) {
-        nav.scrollLeft += link.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-      }
     }
   });
 

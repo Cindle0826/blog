@@ -5,7 +5,15 @@
     <a class="nav__link t-search" href="/search">搜尋</a>
   </div>
 
-  <nav aria-label="主要導覽">
+  {{- /* 手機版的選單鈕：一開始是 hidden，app.js 載入後才拿掉——沒有 JS 的話導覽列照常攤開，不會變成打不開的選單 */}}
+  <button class="t-menu" type="button" aria-label="選單" aria-expanded="false" aria-controls="site-nav" hidden>
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+      <path class="t-menu__bars" d="M3 6h14M3 10h14M3 14h14"/>
+      <path class="t-menu__x" d="M4.5 4.5l11 11M15.5 4.5l-11 11"/>
+    </svg>
+  </button>
+
+  <nav id="site-nav" aria-label="主要導覽">
     {{- range .Site.Nav }}
     <a class="nav__link" href="{{ .Href }}">{{ .Label }}</a>
     {{- end }}

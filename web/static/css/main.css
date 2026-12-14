@@ -481,7 +481,20 @@ mark {
 @media (max-width: 40rem) {
   :root { --date-w: 3.6rem; --gap: .7rem; }
   .t-date { font-size: .7rem; }
-  .t-top nav { width: 100%; justify-content: space-between; margin-top: .4rem; }
+  /* 頁首收成一列：站名與搜尋在左邊，導覽列縮成一個小窗口靠右放，一次只露出「文章」和下一個項目的一半，
+     其餘的用手指往左滑才看得到。被切掉一半的項目是第一個提示，第一次來訪時 app.js 會再輕輕滑一下示範
+     （不用漸層遮罩：這站不用漸層）。捲軸藏起來，滑得動就夠了。 */
+  .t-top { flex-wrap: nowrap; align-items: center; }
+  .t-brand { flex: none; align-items: center; }
+  .t-top nav {
+    flex: 0 1 6.25rem; min-width: 0; margin: 0 0 0 auto;
+    justify-content: flex-start; align-items: center;
+    overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity; scrollbar-width: none;
+  }
+  .t-top nav::-webkit-scrollbar { display: none; }
+  .t-top nav a, .t-theme { padding-inline: 14px; }
+  .t-top nav > * { flex: none; white-space: nowrap; scroll-snap-align: start; }
   .tpost-nav { grid-template-columns: 1fr; padding-left: 0; }
   .tpost-nav a:last-child { text-align: left; }
   .t-related, .tpost-cover { padding-left: 0; }

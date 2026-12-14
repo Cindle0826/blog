@@ -39,6 +39,29 @@
     });
   }
 
+  /* ── 手機版導覽列的滑動提示 ─────────────────────────────
+     手機上導覽列只露出一小段，其餘要往左滑（見 main.css 的 max-width: 40rem）。
+     第一次來訪時輕輕往左滑一下再滑回來，示範「這裡可以滑」；使用者自己碰過導覽列、
+     或看過一次之後就不再示範（記在 localStorage）。減少動態效果的人不示範，
+     被切掉一半的項目本身就是提示。 */
+  const nav = document.querySelector('.t-top nav');
+  if (nav && nav.scrollWidth > nav.clientWidth + 8 &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let hinted = false;
+    try { hinted = !!localStorage.getItem('nav-hinted'); } catch (e) { /* 當作沒看過 */ }
+    if (!hinted) {
+      const done = function () {
+        try { localStorage.setItem('nav-hinted', '1'); } catch (e) { /* 存不了就下次再示範 */ }
+      };
+      let timer = setTimeout(function () {
+        if (nav.scrollLeft > 4) { done(); return; }   /* 已經因為「目前所在頁」捲過了，不再示範 */
+        nav.scrollTo({ left: 56, behavior: 'smooth' });
+        timer = setTimeout(function () { nav.scrollTo({ left: 0, behavior: 'smooth' }); done(); }, 900);
+      }, 900);
+      nav.addEventListener('touchstart', function () { clearTimeout(timer); done(); }, { once: true, passive: true });
+    }
+  }
+
   /* ── 主題切換 ──────────────────────────────────────────
      初始值已經由 base.gohtml 裡的 inline script 設好了（避免閃白），
      這裡只負責「按下去換一個」。 */
@@ -73,6 +96,11 @@
     const href = link.getAttribute('href');
     if (href === '/' ? path === '/' : path.startsWith(href)) {
       link.setAttribute('aria-current', 'page');
+      /* 手機版導覽列只露出一小段：目前所在頁如果被藏在右邊，捲到看得見的位置，
+         不然讀者看不到「我在這裡」的標示。桌機版導覽列不能捲，delta 是 0，什麼都不會發生。 */
+      if (nav && nav.contains(link)) {
+        nav.scrollLeft += link.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+      }
     }
   });
 

@@ -34,6 +34,24 @@ package handler
 // 沒有任何文章也要回 200（空的首頁還是首頁）；任何一個查詢失敗 → 500。
 //
 // 建議順序：Success → Meta → TopTags → Empty → SkipsPostWithoutPublishedAt → Errors → RenderFails。
+//
+// ── 置頂（2026-12-13 加，12-15 改成多篇）─────────────────────────────
+// 首頁多一個「置頂」區塊，列出所有置頂的文章與筆記（最多 HomePinned 篇），
+// 所以 view.HomeVM 多了 PinnedPosts（[]view.PostSummary，最新在前）；主按鈕用第一筆，模板會處理。
+//
+//  1. handler 包加常數 HomePinned = 3（跟 HomeRecent、HomeTopTags 放一起）
+//  2. publicPosts 介面加一個方法：ListPinned(ctx, limit int) ([]store.Post, error)
+//     回「已發佈、pinned == true 的文章或筆記（不分 kind）」，最新發布的在前，最多 limit 篇。
+//     沒有置頂 → 空的 slice、nil error（不是 ErrNotFound：沒有置頂是正常情況）。
+//     store 那邊的規格在 posts_emulator_test.go 的 TestListPinned
+//  3. Home 呼叫一次 ListPinned(ctx, HomePinned)：
+//     - 回來的轉成 PinnedPosts，轉換規則跟 RecentPosts 一樣（createSummary 直接用），順序不變
+//     - 空的 → PinnedPosts 長度 0，照常 200（大多數時候都是這樣）
+//     - 其中沒有 PublishedAt 的（資料有問題）→ createSummary 會跳過，其他的照常顯示
+//     - 查詢失敗 → 500，訊息不能洩漏內部錯誤（跟其他查詢一樣）
+//  4. 原本的查詢不變：還是 ListPublished 兩次（post、note），ListPinned 不算在那兩次裡
+//
+// 順序建議：Pinned → NoPinned → PinnedWithoutPublishedAt → 把 Errors 的新案例打開。
 
 import (
 	"errors"
@@ -229,6 +247,69 @@ func TestPublicHomeSkipsPostWithoutPublishedAt(t *testing.T) {
 	}
 }
 
+func TestPublicHomePinned(t *testing.T) {
+	e := homeEnv()
+	// 置頂的可以是筆記，也可以比最新 5 篇都舊；store 已經排好序，handler 不要重排
+	e.posts.pinned = []store.Post{listPost("new-pin", "note", 40), listPost("old-pin", "post", 90)}
+	rec := e.getHome()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("狀態碼 = %d", rec.Code)
+	}
+	if HomePinned != 3 {
+		t.Errorf("HomePinned = %d，預期 3", HomePinned)
+	}
+	if len(e.posts.pinnedLimits) != 1 || e.posts.pinnedLimits[0] != HomePinned {
+		t.Errorf("ListPinned 的 limit = %v，預期只呼叫一次、limit 是 HomePinned", e.posts.pinnedLimits)
+	}
+
+	vm := e.homeVM(t)
+	got := vm.PinnedPosts
+	if len(got) != 2 || got[0].Slug != "new-pin" || got[1].Slug != "old-pin" {
+		t.Fatalf("PinnedPosts = %+v，預期 [new-pin old-pin]（順序照 store 回來的）", got)
+	}
+	if got[0].Kind != "note" || got[0].Title != "標題 new-pin" {
+		t.Errorf("PinnedPosts[0] = %+v", got[0])
+	}
+	if len(got[0].Tags) != 1 || got[0].Tags[0] != (view.Tag{Slug: "go", Name: "Go"}) {
+		t.Errorf("PinnedPosts 的 Tags 要換成名稱：%+v", got[0].Tags)
+	}
+
+	// 其他的不受影響：還是最新 5 篇、不會把置頂的混進去
+	if len(vm.RecentPosts) != 2 || len(vm.RecentNotes) != 1 || len(e.posts.listCalls) != 2 {
+		t.Errorf("最新文章與筆記要照舊：posts=%d notes=%d listCalls=%d",
+			len(vm.RecentPosts), len(vm.RecentNotes), len(e.posts.listCalls))
+	}
+}
+
+func TestPublicHomeNoPinned(t *testing.T) {
+	e := homeEnv() // pinned 是 nil → fake 回空的
+	rec := e.getHome()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("沒有置頂不是錯誤，狀態碼 = %d", rec.Code)
+	}
+	if len(e.posts.pinnedLimits) != 1 {
+		t.Errorf("ListPinned 呼叫了 %d 次，預期 1 次", len(e.posts.pinnedLimits))
+	}
+	if got := e.homeVM(t).PinnedPosts; len(got) != 0 {
+		t.Errorf("沒有置頂，PinnedPosts 要是空的：%+v", got)
+	}
+}
+
+func TestPublicHomePinnedWithoutPublishedAt(t *testing.T) {
+	e := homeEnv()
+	bad := listPost("bad", "post", 1)
+	bad.PublishedAt = nil
+	e.posts.pinned = []store.Post{listPost("ok-1", "post", 5), bad, listPost("ok-2", "note", 9)}
+	rec := e.getHome()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("狀態碼 = %d", rec.Code)
+	}
+	got := e.homeVM(t).PinnedPosts
+	if len(got) != 2 || got[0].Slug != "ok-1" || got[1].Slug != "ok-2" {
+		t.Errorf("沒有 PublishedAt 的要跳過、其他照常：%+v", got)
+	}
+}
+
 func TestPublicHomeErrors(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -237,6 +318,7 @@ func TestPublicHomeErrors(t *testing.T) {
 		{"列表查詢失敗", func(e *pageEnv) { e.posts.listErr = errors.New("list-secret") }},
 		{"標籤計數失敗", func(e *pageEnv) { e.posts.countErr = errors.New("count-secret") }},
 		{"標籤查詢失敗", func(e *pageEnv) { e.tags.err = errors.New("tags-secret") }},
+		{"置頂查詢失敗", func(e *pageEnv) { e.posts.pinnedErr = errors.New("pinned-secret") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

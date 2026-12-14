@@ -63,7 +63,10 @@ resource "google_firestore_index" "posts_published" {
   }
 }
 
-# Same as posts_by_kind, but pinned items float to the top.
+# The pinned section on the home page: published + pinned == true, newest
+# first, any kind (posts and notes together). Served by PostStore.ListPinned.
+# Changing the fields of an index replaces it; nothing else used the old
+# (status, kind, pinned, publishedAt) version.
 resource "google_firestore_index" "posts_pinned" {
   project    = var.project_id
   database   = google_firestore_database.default.name
@@ -74,12 +77,8 @@ resource "google_firestore_index" "posts_pinned" {
     order      = "ASCENDING"
   }
   fields {
-    field_path = "kind"
-    order      = "ASCENDING"
-  }
-  fields {
     field_path = "pinned"
-    order      = "DESCENDING"
+    order      = "ASCENDING"
   }
   fields {
     field_path = "publishedAt"

@@ -172,7 +172,7 @@ Firestore 單欄位索引是自動的，複合查詢要另外建。
 |---|---|---|
 | `posts_published` | `status, publishedAt DESC` | 不分類型、不分標籤的最新文章 |
 | `posts_by_kind` | `status, kind, publishedAt DESC` | 首頁、`/posts`、`/notes` |
-| `posts_pinned` | `status, kind, pinned DESC, publishedAt DESC` | 置頂優先的列表 |
+| `posts_pinned` | `status, pinned, publishedAt DESC` | 首頁置頂區塊（`ListPinned`，文章與筆記不分，最多 3 篇） |
 | `posts_by_tag` | `status, tagSlugs CONTAINS, publishedAt DESC` | 標籤頁 |
 | `posts_admin` | `status, updatedAt DESC` | 後台列表 |
 

@@ -33,6 +33,7 @@ const (
 	KindNote       = "note"
 	OGTypeWebsite  = "website"
 	OGTypeArticle  = "article"
+	HomePinned     = 3
 )
 
 type publicPosts interface {
@@ -40,6 +41,7 @@ type publicPosts interface {
 	ListPublished(ctx context.Context, kind, tag string, page, perPage int) ([]store.Post, error)
 	CountPublished(ctx context.Context, kind, tag string) (int, error)
 	ListAllPublished(ctx context.Context) ([]store.Post, error)
+	ListPinned(ctx context.Context, limit int) ([]store.Post, error)
 }
 
 type publicTags interface {
@@ -418,6 +420,13 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	pinned, err := h.posts.ListPinned(r.Context(), HomePinned)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, ServerErrorMsg)
+		httpx.WriteErrLog("伺服器回應失敗", "Home", "[public_handler] errMsg", err)
+		return
+	}
+
 	vm := view.HomeVM{
 		Site: h.site,
 		Meta: view.Meta{
@@ -430,6 +439,7 @@ func (h *PublicHandler) Home(w http.ResponseWriter, r *http.Request) {
 		RecentPosts: createSummary(posts, tags),
 		RecentNotes: createSummary(notes, tags),
 		TopTags:     topTags,
+		PinnedPosts: createSummary(pinned, tags),
 	}
 
 	err = h.r.Render(w, http.StatusOK, "home", vm)

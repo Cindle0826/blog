@@ -992,6 +992,110 @@ func TestCountPublished(t *testing.T) {
 	}
 }
 
+// ListPinned 給首頁的「置頂」區塊用：已發佈、pinned == true 的文章與筆記（不分 kind），
+// 發布時間新到舊、同時間 ID 大到小，最多 limit 篇。沒有任何置頂 → 空的、nil error（不是 ErrNotFound）。
+// 查詢是 status == published、pinned == true、publishedAt 新到舊、ID 大到小、Limit(limit)，
+// 索引見 firestore.tf 的 posts_pinned。
+func TestListPinned(t *testing.T) {
+	t.Run("沒有任何置頂", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seedList(t, c) // seedList 的文件都沒有 pinned 欄位，也要能正常查
+		got, err := s.ListPinned(ctx, 3)
+		if err != nil || len(got) != 0 {
+			t.Errorf("得到 %v, %v，預期空的、nil", ids(got), err)
+		}
+	})
+
+	t.Run("草稿置頂不算，要等發佈", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seedList(t, c)
+		seed(t, c, fakeID(10), map[string]any{
+			"status": "draft", "kind": "post", "pinned": true, "updatedAt": day(10),
+		})
+		got, err := s.ListPinned(ctx, 3)
+		if err != nil || len(got) != 0 {
+			t.Errorf("草稿不該被當成置頂：得到 %v, %v", ids(got), err)
+		}
+	})
+
+	t.Run("文章與筆記都算，沒置頂的不算，最新發布的在前", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seedList(t, c)
+		seed(t, c, fakeID(10), map[string]any{ // 較舊的置頂文章
+			"status": "published", "kind": "post", "pinned": true, "slug": "old-pin",
+			"publishedAt": day(10), "updatedAt": day(10),
+		})
+		seed(t, c, fakeID(11), map[string]any{ // 最新的置頂是筆記
+			"status": "published", "kind": "note", "pinned": true, "slug": "new-pin",
+			"publishedAt": day(20), "updatedAt": day(20),
+		})
+		seed(t, c, fakeID(12), map[string]any{ // 更新，但沒有置頂
+			"status": "published", "kind": "post", "pinned": false, "slug": "not-pinned",
+			"publishedAt": day(30), "updatedAt": day(30),
+		})
+		got, err := s.ListPinned(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].ID != fakeID(11) || got[1].ID != fakeID(10) {
+			t.Fatalf("得到 %v，預期 [%s %s]", ids(got), fakeID(11), fakeID(10))
+		}
+		if got[0].Slug != "new-pin" || got[0].Kind != "note" || !got[0].Pinned {
+			t.Errorf("第一筆 %q kind=%s pinned=%v，預期 new-pin note true", got[0].Slug, got[0].Kind, got[0].Pinned)
+		}
+	})
+
+	t.Run("超過 limit 只回最新的 limit 篇", func(t *testing.T) {
+		s, c := newTestStore(t)
+		for n := 1; n <= 5; n++ {
+			seed(t, c, fakeID(30+n), map[string]any{
+				"status": "published", "kind": "post", "pinned": true, "slug": fakeID(30 + n),
+				"publishedAt": day(n), "updatedAt": day(n),
+			})
+		}
+		got, err := s.ListPinned(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{fakeID(35), fakeID(34), fakeID(33)}
+		if g := ids(got); len(g) != 3 || g[0] != want[0] || g[1] != want[1] || g[2] != want[2] {
+			t.Errorf("得到 %v，預期 %v", g, want)
+		}
+	})
+
+	t.Run("發布時間相同時，ID 大的優先", func(t *testing.T) {
+		s, c := newTestStore(t)
+		for _, n := range []int{20, 21, 22} {
+			seed(t, c, fakeID(n), map[string]any{
+				"status": "published", "kind": "post", "pinned": true, "slug": fakeID(n),
+				"publishedAt": day(5), "updatedAt": day(5),
+			})
+		}
+		got, err := s.ListPinned(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{fakeID(22), fakeID(21), fakeID(20)}
+		if g := ids(got); len(g) != 3 || g[0] != want[0] || g[1] != want[1] || g[2] != want[2] {
+			t.Errorf("得到 %v，預期 %v", g, want)
+		}
+	})
+
+	t.Run("limit 小於等於 0 → 空的，不報錯", func(t *testing.T) {
+		s, c := newTestStore(t)
+		seed(t, c, fakeID(40), map[string]any{
+			"status": "published", "kind": "post", "pinned": true, "slug": "p",
+			"publishedAt": day(1), "updatedAt": day(1),
+		})
+		for _, limit := range []int{0, -1} {
+			got, err := s.ListPinned(ctx, limit)
+			if err != nil || len(got) != 0 {
+				t.Errorf("limit=%d：得到 %v, %v，預期空的、nil", limit, ids(got), err)
+			}
+		}
+	})
+}
+
 // ListAllPublished 給 sitemap（5.4）和之後的搜尋索引（5.9）用：
 // 所有已發佈的文章與筆記，不分頁，順序跟 ListPublished 一樣（publishedAt 新到舊，同時間 ID 大到小）。
 func TestListAllPublished(t *testing.T) {

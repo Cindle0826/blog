@@ -498,6 +498,35 @@ func (p *PostStore) Update(ctx context.Context, id string, patch PostPatch) (*Po
 	return p.Get(ctx, id)
 }
 
+func (p *PostStore) ListPinned(ctx context.Context, limit int) ([]Post, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	snaps, err := p.publishedQuery("", "").
+		Where("pinned", "==", true).
+		OrderBy("publishedAt", firestore.Desc).
+		OrderBy(firestore.DocumentID, firestore.Desc).
+		Limit(limit).
+		Documents(ctx).GetAll()
+
+	if err != nil {
+		return nil, err
+	}
+
+	var posts []Post
+	for _, snap := range snaps {
+		var post Post
+		if err := snap.DataTo(&post); err != nil {
+			return nil, err
+		}
+		post.ID = snap.Ref.ID
+		posts = append(posts, post)
+	}
+
+	return posts, nil
+}
+
 func ValidID(id string) bool {
 	return docIDPattern.MatchString(id)
 }

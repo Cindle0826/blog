@@ -456,10 +456,10 @@
 
 ### 上線後的待辦
 - 設定：Firebase 授權網域加 `cindle.dev`（6.4b）、API key 加 referrer 限制（6.4c）、Search Console（6.6）、一週後看帳單（6.7）
-- 功能：**首頁置頂按鈕**（後台勾「置頂」→ 首頁主按鈕改連那一篇，沒有置頂維持「讀最新一篇」）：
-  - 前端完成：`HomeVM.Featured`、`home.gohtml`、`TestRenderHomeFeatured`
-  - 規格已寫、等後端實作：`PostStore.GetPinned`（`TestGetPinned`）、`publicPosts` 加 `GetPinned`、`Home` 填 `Featured`（`TestPublicHomeFeatured` 等）
-  - 索引：`posts_pinned` 改成 `status, pinned, publishedAt DESC`（`terraform apply` 會重建這條，原本沒人用）
+- 功能：**首頁置頂區塊**（後台勾「置頂」→ 首頁多一個「置頂」區塊列出所有置頂的文章與筆記，最多 3 篇、新到舊；主按鈕改連第一篇，沒有置頂維持「讀最新一篇」。2026-12-15 由「單一按鈕」改成多篇）：
+  - 前端（前端 session 負責）：`HomeVM.PinnedPosts`（取代 `Featured`）、`home.gohtml`、`main.css`、`TestRenderHomePinned` 等
+  - 規格已寫、等後端實作：`PostStore.ListPinned(ctx, limit)`（`TestListPinned`）、`publicPosts` 加 `ListPinned`、常數 `HomePinned = 3`、`Home` 填 `PinnedPosts`（`TestPublicHomePinned` 等）
+  - 索引：`posts_pinned` 改成 `status, pinned, publishedAt DESC`（`terraform apply` 會重建這條，原本沒人用）。**部署前必須先 apply 並等索引 READY**，否則正式環境的首頁會因查詢失敗而 500
   - 實作完成後要部署，並確認存檔置頂時首頁快取有被清掉（`/` 已在 purge 清單內）
 - 功能：2A.5⑦ 上一篇／下一篇／相關文章與草稿預覽、2A.6 ② 記憶體快取、4.9 自動存草稿、5.5 feed、5.6 OG 圖、Phase 7
 - 品質：

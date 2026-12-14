@@ -83,6 +83,11 @@ type fakePagePosts struct {
 	// sitemap 用：ListAllPublished 回的東西
 	all    []store.Post
 	allErr error
+
+	// 首頁置頂用：ListPinned 回的東西。pinned 是 nil（沒有置頂）時回空的、nil error
+	pinned       []store.Post
+	pinnedErr    error
+	pinnedLimits []int // 每一次 ListPinned 收到的 limit
 }
 
 type listCall struct {
@@ -106,6 +111,11 @@ func (f *fakePagePosts) CountPublished(_ context.Context, kind, tag string) (int
 		return f.countByTag[tag], nil
 	}
 	return f.total, f.countErr
+}
+
+func (f *fakePagePosts) ListPinned(_ context.Context, limit int) ([]store.Post, error) {
+	f.pinnedLimits = append(f.pinnedLimits, limit)
+	return f.pinned, f.pinnedErr
 }
 
 func (f *fakePagePosts) ListAllPublished(context.Context) ([]store.Post, error) {

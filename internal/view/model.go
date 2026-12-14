@@ -181,9 +181,9 @@ type HomeVM struct {
 	RecentNotes []PostSummary // 最新知識庫筆記，建議 5 篇
 	TopTags     []Tag         // 熱門標籤，建議 8 個
 
-	// Featured 是置頂的那一篇（後台勾了「置頂」），首頁的主按鈕會連到它。
-	// 沒有置頂就是 nil，按鈕退回「讀最新一篇」。有多篇置頂時由後端挑一篇（建議最新發布的）。
-	Featured *PostSummary
+	// PinnedPosts 是後台勾了「置頂」的文章與筆記，最新在前，最多 3 筆；沒有置頂就是空。
+	// 首頁會多一個「置頂」區塊列出它們，主按鈕也連到第一筆（沒有置頂時退回「讀最新一篇」）。
+	PinnedPosts []PostSummary
 }
 
 // ListVM → pages/list.gohtml

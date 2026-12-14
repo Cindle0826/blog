@@ -143,8 +143,9 @@ func TestRenderHomeTimeline(t *testing.T) {
 	}
 }
 
-// 有置頂文章時，首頁的按鈕連到置頂那篇，字也跟著換；沒有置頂就維持「讀最新一篇」。
-func TestRenderHomeFeatured(t *testing.T) {
+// 首頁的「置頂」區塊：0 篇不出現、按鈕維持「讀最新一篇」；1 到 3 篇都列出來，
+// 文章與筆記各用自己的點與標示，主按鈕連到第一筆（最新那篇置頂）。
+func TestRenderHomePinned(t *testing.T) {
 	t.Setenv("BLOG_DEV", "")
 	site := testSite()
 	r, err := NewRenderer(site)
@@ -153,7 +154,11 @@ func TestRenderHomeFeatured(t *testing.T) {
 	}
 	now := time.Now()
 	latest := PostSummary{Slug: "latest", Title: "最新", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -1)}
-	pinned := PostSummary{Slug: "start-here", Title: "先讀這篇", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -30), Pinned: true}
+	pins := []PostSummary{
+		{Slug: "pin-a", Title: "置頂甲", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -10), Summary: "甲的摘要", Pinned: true},
+		{Slug: "pin-b", Title: "置頂乙", Kind: KindNote, PublishedAt: now.AddDate(0, 0, -40), Pinned: true},
+		{Slug: "pin-c", Title: "置頂丙", Kind: KindPost, PublishedAt: now.AddDate(0, 0, -90), Pinned: true},
+	}
 
 	render := func(vm HomeVM) string {
 		t.Helper()
@@ -161,21 +166,76 @@ func TestRenderHomeFeatured(t *testing.T) {
 		if err := r.Render(w, 200, "home", vm); err != nil {
 			t.Fatal(err)
 		}
-		return w.Body.String()
+		body := w.Body.String()
+		if strings.Contains(body, "ZgotmplZ") {
+			t.Error("輸出含有 ZgotmplZ")
+		}
+		return body
+	}
+	// 置頂區塊的範圍：從 th-pin 的 <section> 到它的 </section>
+	pinSection := func(body string) string {
+		i := strings.Index(body, `class="th-pin"`)
+		if i < 0 {
+			return ""
+		}
+		j := strings.Index(body[i:], "</section>")
+		return body[i : i+j]
 	}
 
-	with := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}, Featured: &pinned})
-	if !strings.Contains(with, `class="btn" href="/posts/start-here"`) || !strings.Contains(with, "從這篇開始讀") {
-		t.Error("有置頂時，按鈕要連到置頂那篇、字是「從這篇開始讀」")
-	}
-	if strings.Contains(with, `class="btn" href="/posts/latest"`) || strings.Contains(with, "讀最新一篇") {
-		t.Error("有置頂時，按鈕不該再指向最新一篇")
-	}
+	t.Run("0 篇", func(t *testing.T) {
+		body := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}})
+		if strings.Contains(body, "th-pin") || strings.Contains(body, ">置頂<") {
+			t.Error("沒有置頂時不該出現「置頂」區塊")
+		}
+		if !strings.Contains(body, `class="btn" href="/posts/latest"`) || !strings.Contains(body, "讀最新一篇") {
+			t.Error("沒有置頂時，維持「讀最新一篇」連到最新那則")
+		}
+		if strings.Contains(body, "從這篇開始讀") {
+			t.Error("沒有置頂時不該出現「從這篇開始讀」")
+		}
+	})
 
-	without := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}})
-	if !strings.Contains(without, `class="btn" href="/posts/latest"`) || !strings.Contains(without, "讀最新一篇") {
-		t.Error("沒有置頂時，維持「讀最新一篇」連到最新那則")
-	}
+	t.Run("1 篇", func(t *testing.T) {
+		body := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}, PinnedPosts: pins[:1]})
+		sec := pinSection(body)
+		if !strings.Contains(sec, ">置頂</h2>") || !strings.Contains(sec, `href="/posts/pin-a"`) {
+			t.Errorf("1 篇置頂也要有區塊與連結：%s", sec)
+		}
+		if !strings.Contains(sec, "甲的摘要") {
+			t.Error("置頂區塊要顯示摘要")
+		}
+		if !strings.Contains(body, `class="btn" href="/posts/pin-a"`) || !strings.Contains(body, "從這篇開始讀") {
+			t.Error("按鈕要連到置頂那篇、字是「從這篇開始讀」")
+		}
+		if strings.Contains(body, `class="btn" href="/posts/latest"`) || strings.Contains(body, "讀最新一篇") {
+			t.Error("有置頂時，按鈕不該再指向最新一篇")
+		}
+	})
+
+	t.Run("3 篇", func(t *testing.T) {
+		body := render(HomeVM{Base: testBase(site), RecentPosts: []PostSummary{latest}, PinnedPosts: pins})
+		sec := pinSection(body)
+		for _, slug := range []string{"pin-a", "pin-b", "pin-c"} {
+			if !strings.Contains(sec, `href="/posts/`+slug+`"`) {
+				t.Errorf("置頂區塊缺少 %s", slug)
+			}
+		}
+		if strings.Index(sec, "置頂甲") > strings.Index(sec, "置頂乙") || strings.Index(sec, "置頂乙") > strings.Index(sec, "置頂丙") {
+			t.Error("置頂要由新到舊")
+		}
+		if n := strings.Count(sec, `class="t-row is-note`); n != 1 {
+			t.Errorf("3 篇裡有 1 則筆記，應該只有 1 個 is-note，實際 %d", n)
+		}
+		if !strings.Contains(sec, `data-kind="note"`) || !strings.Contains(sec, `data-kind="post"`) {
+			t.Error("文章與筆記要能從 data-kind 分辨")
+		}
+		if !strings.Contains(body, `class="btn" href="/posts/pin-a"`) {
+			t.Error("主按鈕要連到第一筆置頂")
+		}
+		if strings.Index(body, "th-pin") > strings.Index(body, "th-log") {
+			t.Error("置頂區塊要在「最近的記錄」前面")
+		}
+	})
 }
 
 // <title> 站名在前；首頁接後綴，其他頁接頁名。

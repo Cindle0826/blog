@@ -242,6 +242,25 @@ mark {
 @keyframes rise { to { transform: none; } }
 .th-sub { max-width: 34ch; margin-top: 1.6rem; font: 400 var(--s-lead)/1.6 var(--f-body); }
 .th-act { margin-top: 1.8rem; }
+/* 置頂：標題用純文字（不畫螢光筆，那是「最近的記錄」專用），條目沿用時間線的列，
+   但間距固定——置頂的文章可能隔了好幾個月，照天數拉開會讓這一塊散掉。 */
+.th-pin { --pin-gap: clamp(36px, 7vh, 72px); --pin-line: color-mix(in srgb, var(--accent) var(--pin-mix, 100%), var(--ink)); position: relative; padding-bottom: var(--pin-gap); }
+/* 置頂這一段的線稍微偏紅：疊在原本那條細線上面，只蓋到最後一則的底，後面的間距還是原來的墨色 */
+:root[data-theme='dark'] .th-pin { --pin-mix: 90%; }   /* 深色的強調色是粉紅，混少一點才不會變成整條粉線 */
+.th-pin::before {
+  content: ''; position: absolute; top: .4rem; bottom: var(--pin-gap);
+  left: calc(var(--rail-x) - var(--rail-w) * 1.5);
+  border-left: calc(var(--rail-w) * 3) solid var(--pin-line);
+}
+/* 圖釘：針尖落在時間線上，釘頭往左上斜，讓開右邊的標題字。兩個顏色加一支針，沒有漸層也沒有陰影。 */
+.t-pin { position: relative; z-index: 1; width: var(--node); height: var(--node); margin-top: .3rem; }
+.t-pin svg { position: absolute; left: calc(50% - 12px); top: calc(50% - 32.4px); width: 24px; max-width: none; height: 33.6px; transform: rotate(-30deg); transform-origin: 12px 32.4px; overflow: visible; }
+.pin-head { fill: var(--accent); }
+.pin-hi { fill: color-mix(in srgb, var(--accent) 45%, #fff); }
+.pin-needle { fill: var(--ink); }
+.th-pin .t-sec { margin-top: 0; margin-bottom: 1.6rem; }
+.t-list--pin > li { margin-top: 1.7rem !important; }
+.t-list--pin > li:first-child { margin-top: 0 !important; }
 .th-log { padding-bottom: .5rem; }
 .th-log .t-sec { margin-top: 0; margin-bottom: 1.6rem; }
 .th .t-rail::before { bottom: 2.6rem; }

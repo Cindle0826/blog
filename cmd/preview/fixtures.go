@@ -119,6 +119,13 @@ func fixturePosts() []view.PostSummary {
 	}
 }
 
+// fixturePinned 是首頁「置頂」區塊的假資料：兩篇文章加一則筆記，最新在前（後端的順序）。
+func fixturePinned() []view.PostSummary {
+	posts, notes := fixturePosts(), fixtureNotes()
+	pin := func(p view.PostSummary) view.PostSummary { p.Pinned = true; return p }
+	return []view.PostSummary{pin(posts[0]), pin(notes[1]), pin(posts[3])}
+}
+
 func fixtureNotes() []view.PostSummary {
 	return []view.PostSummary{
 		{
@@ -167,7 +174,7 @@ func fixtureHome(site view.Site) view.HomeVM {
 		RecentPosts: fixturePosts()[:3],
 		RecentNotes: fixtureNotes(),
 		TopTags:     fixtureTagList(),
-		Featured:    &fixturePosts()[0],
+		PinnedPosts: fixturePinned(),
 	}
 }
 

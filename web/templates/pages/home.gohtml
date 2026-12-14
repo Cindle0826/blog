@@ -14,14 +14,40 @@
           {{- with .Site.Author.Bio }}
           <p class="th-sub">{{ . }}</p>
           {{- end }}
-          {{- if .Featured }}
-          <p class="th-act"><a class="btn" href="/posts/{{ .Featured.Slug }}">從這篇開始讀</a></p>
+          {{- if .PinnedPosts }}{{ with index .PinnedPosts 0 }}
+          <p class="th-act"><a class="btn" href="/posts/{{ .Slug }}">從這篇開始讀</a></p>
+          {{- end }}
           {{- else if $log }}{{ with index $log 0 }}
           <p class="th-act"><a class="btn" href="/posts/{{ .Slug }}">讀最新一篇</a></p>
           {{- end }}{{ end }}
         </div>
       </div>
     </section>
+
+    {{- if .PinnedPosts }}
+    <section class="th-pin" aria-labelledby="th-pin">
+      <div class="t-row t-sec">
+        <span class="t-date"></span>
+        {{- /* 圖釘直接插在時間線上，取代這一節標題的方點。純裝飾，「置頂」兩個字才是資訊。
+               寫在模板裡而不是 <img>：要用 CSS 變數上色，深色模式才會跟著換。 */}}
+        <span class="t-pin" aria-hidden="true">
+          <svg viewBox="0 0 20 28" focusable="false">
+            <path class="pin-needle" d="M9.2 15h1.6L10 27z"/>
+            <rect class="pin-head" x="3" y="12" width="14" height="3"/>
+            <path class="pin-head" d="M7 4h6l1 8H6z"/>
+            <rect class="pin-head" x="6" y="1" width="8" height="3"/>
+            <rect class="pin-hi" x="8" y="5.2" width="1.6" height="5.6"/>
+          </svg>
+        </span>
+        <h2 class="t-h" id="th-pin">置頂</h2>
+      </div>
+      <ol class="t-list t-list--pin">
+        {{- range timeline .PinnedPosts }}
+        {{ template "entry" dict "E" . "Hot" false "Summary" true }}
+        {{- end }}
+      </ol>
+    </section>
+    {{- end }}
 
     {{- if $log }}
     <section class="th-log" aria-labelledby="th-log">

@@ -191,8 +191,9 @@ Authorization: Bearer <firebase-id-token>
 
 → `200`，回傳完整物件。
 
-> **目前實作（2026-10-15）**：上表全部完成，第 3 步也有做。
-> 第 1、2、5 步分別等 `internal/markdown`（2A.3）與 `internal/cache`（2A.6）。
+> **目前實作（2026-12-14）**：上表與第 1～3 步全部完成並上線（第 1、2 步在 2026-12-11 接上 `internal/markdown`）。
+> 第 5 步不在 handler 裡做：後台在存檔成功後另外呼叫 `POST /api/cache/purge` 清除 Hosting CDN（2A.6 ①，見下方快取一節）。
+> 之後若做 Go 的記憶體快取（2A.6 ②），PATCH、發布、刪除成功後要記得讓它失效。
 
 ### `DELETE /api/posts/{id}`
 

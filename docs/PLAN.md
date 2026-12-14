@@ -154,7 +154,7 @@
 - [ ] 2A.6　快取：清除 CDN（`POST /api/cache/purge`）＋ Go 記憶體快取　**【2026-12-13 提前：改過的文章最久一小時才更新】**
   - **這是兩件分開的事**
     - ① 清除 Hosting CDN 的頁面：緊急。Go 與後台都寫完、測試全綠，**還沒 commit、還沒部署**
-    - ② Go 的記憶體快取（`internal/cache`）：省 Firestore 讀取與 CPU，也能讓亂數網址不必每次讀資料庫。不急，排在 ① 之後
+    - ② Go 的記憶體快取（`internal/cache`）：省 Firestore 讀取與 CPU，也能讓亂數網址不必每次讀資料庫。不急，排在 ① 之後。**目前 `internal/cache` 是空目錄，還沒開始；做的時候 PATCH、發布、刪除、改標籤名稱成功後都要讓它失效**
   - **① 的做法**
     - 後台在儲存、發布、刪除文章與改標籤名稱**成功之後**，呼叫 `POST /api/cache/purge`，帶上受影響的 path（清單見 API.md）
     - 後端對 `BLOG_PURGE_ORIGINS` 的每個網域 × 每個 path 送 HTTP 方法 `PURGE`
@@ -219,16 +219,20 @@
   - 後端側的小問題見 2A.3
 ## Phase 3 — 接合　`一起`
 
-- [ ] 3.1　真資料接上模板
-- [ ] 3.2　修接縫問題
+- [x] 3.1　真資料接上模板（2026-12 上線，公開站就是 Firestore 的真資料渲染）
+- [x] 3.2　修接縫問題（上線前後陸續修完；之後發現的當一般 bug 處理）
 - [ ] 3.3　跨瀏覽器與無障礙檢查
+  - [x] Lighthouse 桌面版無障礙（2026-12-14，修完後上線）
+  - [ ] Lighthouse 手機版
+  - [ ] Safari、Firefox 實機看過（Chrome 以外）
+  - [ ] 螢幕閱讀器試讀一次（標題錨點的可及名稱只有「#」，見 5.8）
 
 ## Phase 4 — 登入與後台
 
 - [x] 4.1　Firebase Auth Google 登入設定　`cindle`
 - [x] 4.2　ID token 驗證 middleware + UID 白名單　`cindle`（寫法見 [`AUTH-GO.md`](AUTH-GO.md)）
   - 401 / 403 / 200 三條路徑已用真的 Firebase token 實測（2026-09-28）
-- [ ] 4.3　`/api/*` 實作　`cindle`（進度見下表）
+- [x] 4.3　`/api/*` 實作　`cindle`（進度見下表；2026-12-14 全部完成並上線實測。`PATCH` 原本的 🟡 是在等 `internal/markdown`（2A.3，2026-12-11 完成）與快取失效（改由後台呼叫 purge，2A.6 ①，已上線））
 - [x] 4.4　圖片上傳　cindle（2026-10-31；2026-11-24 對真的 bucket 實測）
   - 後端只驗證、不縮圖；縮圖是後台在瀏覽器裡做，屬於 4.9
 - [x] 4.4b　`GET /images/*` 從私有 GCS bucket 串流　`cindle`（2026-11-24，規格見 API.md）
@@ -251,7 +255,7 @@
     - 上傳中在游標處放佔位文字，成功換成 `![](/images/…)`
     - cindle 已用真實登入上傳過並確認寫進 bucket
   - [ ] 自動存草稿：還沒做
-- [ ] 4.10　後台 build 產物接到 Hosting `/admin`　`Claude`　**【上線後】**
+- [x] 4.10　後台 build 產物接到 Hosting `/admin`　`Claude`（`make hosting-build` → `deploy/hosting/admin`，`firebase.json` 的 `/admin/**` rewrite；2026-12 已上線並用它發布了兩篇文章）
 
 ### 4.3 後台 API 進度
 
@@ -264,14 +268,14 @@
 | `GET /api/posts` | ✅ | ✅ | 5、5b、5c | 分頁在 Go 做，原因寫在 `PostStore.List` 的註解。`status`、`kind` 傳 `all` 都當成不過濾 |
 | `DELETE /api/posts/{id}` | ✅ | ✅ | 18、19 | 用 `firestore.Exists` 讓不存在的文件回 NotFound，不然 Firestore 會當成功 |
 | `POST /api/posts/{id}/publish` | ✅ | ✅ | 7、8 | 退回草稿不清 `publishedAt`；寫完重新 Get 再回傳，見下方說明 |
-| `PATCH /api/posts/{id}` | 🟡 | 🟡 | 6 | 一般欄位（title、kind、summary、markdown、tagSlugs、pinned、cover）完成並實測。slug 可改（只限沒發布過的）。markdown 有改時會重算 html、toc、readingMin、hasCode（2A.3，2026-12-11）。清除 CDN 快取不在 handler 裡，改由後台在成功後另外呼叫 `POST /api/cache/purge`（2A.6） |
-| `GET /api/tags` | ✅ | ✅ | 12 | count 由 handler 呼叫 `PostStore.CountPublished` 現算。**是否需要另建索引仍待確認**（模擬器不檢查索引，要看線上對真的 Firestore 跑第 12 則有沒有報錯） |
+| `PATCH /api/posts/{id}` | ✅ | ✅ | 6 | 一般欄位（title、kind、summary、markdown、tagSlugs、pinned、cover）完成並實測。slug 可改（只限沒發布過的）。markdown 有改時會重算 html、toc、readingMin、hasCode（2A.3，2026-12-11）。清除 CDN 快取不在 handler 裡，改由後台在成功後另外呼叫 `POST /api/cache/purge`（2A.6） |
+| `GET /api/tags` | ✅ | ✅ | 12 | count 由 handler 呼叫 `PostStore.CountPublished` 現算。索引 `status, tagSlugs, publishedAt` 已建好（READY），線上標籤計數正常（2026-12-14 確認） |
 | `POST /api/tags` | ✅ | ✅ | 2b、12b、12c、12d | 用 `Create`，已存在回 409 |
 | `PUT /api/tags/{slug}` | ✅ | ✅ | 13、13b | 不存在回 404，不會建立；格式檢查在 `TagStore.Get` |
 | POST／PATCH 文章檢查 `tagSlugs` | ✅ | ✅ | 11b | handler 逐一呼叫 `TagStore.Get`，有不存在的回 400，列出全部不存在的 slug |
 | `POST /api/uploads` | ✅ | ✅ | 14 | 前端縮圖，後端只驗證（10 MB、四種格式、長邊 ≤ 1600）後原樣寫進 GCS，寬高放物件 metadata。2026-11-24 對真的 bucket 跑過：`content_type`、大小、`width`／`height` metadata 都對 |
 | `GET /images/{path...}` | ✅ | ✅ | 15～16b | 公開路由，掛在 `root` 不經過 `RequireAdmin`，路由要寫 `{path...}` 才吃得下斜線。路徑先過 regex（跟上傳產生的物件名同格式）才去 GCS；`Stat` → 比對 `If-None-Match` 回 304（不 `Open`）→ `Open` 串流。ETag 是 GCS 的 etag 補上雙引號，`immutable` 只在成功時設。2026-11-24 對真的 bucket 跑過。可優化：HEAD 也會把整個檔案從 GCS 讀出來 |
-| `POST /api/cache/purge` | —（改由 `internal/cdn` 對 Hosting 送 `PURGE`） | ✅ | 17、17b | 2026-12-13 寫完、單元測試全綠；已用本機伺服器驗過無 token 回 401。**還沒部署，也沒用真 token 對真 CDN 驗過**（2A.6 ⓖⓕ） |
+| `POST /api/cache/purge` | —（改由 `internal/cdn` 對 Hosting 送 `PURGE`） | ✅ | 17、17b | 2026-12-13 寫完，v0.2.0 部署後對真的 Hosting CDN 驗過：存檔、發布後公開頁面立刻更新（2A.6 ⓖⓕ） |
 
 > `tags.count` 決定用聚合查詢即時算（2026-10-07），不存在 `tags` 文件裡
 > （[`FIRESTORE-GO.md`](FIRESTORE-GO.md)「一個可能讓你不用維護 count 的選項」）。

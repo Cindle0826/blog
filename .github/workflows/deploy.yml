@@ -7,6 +7,9 @@ name: deploy
 #
 # 只想更新後台或 firebase.json、不想發 Go 的新版：到 GitHub 的 Actions 頁籤
 # 手動執行（Run workflow，選 main），只會跑檢查與 Hosting 部署。
+#
+# 推 tag 的最後一步（purge-pages）會清掉 Hosting CDN 裡的公開頁面，新版立刻生效，
+# 不用等 s-maxage 過期。盡力而為，失敗只警告、不會讓部署失敗（見 scripts/purge-pages.sh）。
 on:
   push:
     branches: [main]
@@ -243,3 +246,22 @@ jobs:
             echo "/api/posts 預期 401，實際 $code，rewrite 到 Cloud Run 可能壞了"
             exit 1
           fi
+
+  # 清除 Hosting CDN 裡的公開頁面。要等 Cloud Run 新版拿到流量（deploy）與 Hosting 的路由規則
+  # 都更新完（deploy-hosting）才能清，不然清完又被舊版重新填進快取。
+  # 靜態檔不用清：網址帶 ?v=<版本號>，換版本就是新網址。
+  # 只在推 tag 時跑；從 main 手動執行時沒有發 Go 的新版，不需要。
+  purge-pages:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [deploy, deploy-hosting]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Purge public pages from the Hosting CDN
+        env:
+          # Hosting 的快取鍵含網域，所以每個網域各清一次（跟 terraform 的 purge_origins 一致）
+          PURGE_ORIGINS: https://cindle.dev https://cindle-blog.web.app
+          EXPECT_VERSION: ${{ github.ref_name }}
+        run: scripts/purge-pages.sh

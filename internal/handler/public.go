@@ -34,6 +34,7 @@ const (
 	OGTypeWebsite  = "website"
 	OGTypeArticle  = "article"
 	HomePinned     = 3
+	PostRelated    = 3
 )
 
 type publicPosts interface {
@@ -42,6 +43,8 @@ type publicPosts interface {
 	CountPublished(ctx context.Context, kind, tag string) (int, error)
 	ListAllPublished(ctx context.Context) ([]store.Post, error)
 	ListPinned(ctx context.Context, limit int) ([]store.Post, error)
+	Neighbors(ctx context.Context, publishedAt time.Time) (prev, next *store.Post, err error)
+	ListRelated(ctx context.Context, tagSlugs []string, excludeID string, limit int) ([]store.Post, error)
 }
 
 type publicTags interface {
@@ -132,6 +135,31 @@ func (h *PublicHandler) Post(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
 		return
 	}
+
+	prev, next, err := h.posts.Neighbors(r.Context(), *post.PublishedAt)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
+	}
+
+	related, err := h.posts.ListRelated(r.Context(), post.TagSlugs, post.ID, PostRelated)
+	if err != nil {
+		httpx.WriteErrLog("伺服器回應失敗", "Post", "[public_handler] errMsg", err)
+	}
+
+	if prev != nil {
+		if s := createSummary([]store.Post{*prev}, allTags); len(s) > 0 {
+			detail.Prev = &s[0]
+		}
+	}
+
+	if next != nil {
+		if n := createSummary([]store.Post{*next}, allTags); len(n) > 0 {
+			detail.Next = &n[0]
+		}
+	}
+	relatedSummaries := createSummary(related, allTags)
+
+	detail.Related = relatedSummaries
 
 	meta := h.createMeta(detail, slug)
 

@@ -527,6 +527,87 @@ func (p *PostStore) ListPinned(ctx context.Context, limit int) ([]Post, error) {
 	return posts, nil
 }
 
+func (p *PostStore) Neighbors(ctx context.Context, publishedAt time.Time) (prev, next *Post, err error) {
+	// prev：比自己舊的裡面最新的一篇
+	prev, err = p.getOnePost(ctx, publishedAt, false)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	next, err = p.getOnePost(ctx, publishedAt, true)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return prev, next, nil
+}
+
+// getOnePost operator true '>'， false '<'
+// 如果 operator 為 true 就是找文章由日期最近到最遠，如果為 false 反之
+func (p *PostStore) getOnePost(ctx context.Context, publishedAt time.Time, operator bool) (*Post, error) {
+	query := p.publishedQuery("", "")
+
+	dir := firestore.Asc
+	if operator {
+		query = query.Where("publishedAt", ">", publishedAt)
+	} else {
+		dir = firestore.Desc
+		query = query.Where("publishedAt", "<", publishedAt)
+	}
+
+	snaps, err := query.
+		OrderBy("publishedAt", dir).
+		Limit(1).
+		Documents(ctx).GetAll()
+
+	if len(snaps) == 0 || err != nil {
+		return nil, err
+	}
+
+	var post Post
+	if err := snaps[0].DataTo(&post); err != nil {
+		return nil, err
+	}
+
+	post.ID = snaps[0].Ref.ID
+	return &post, nil
+}
+
+// ListRelated limit + 1 是因為查相似的文章時候，要略過當前自己的這一篇
+func (p *PostStore) ListRelated(ctx context.Context, tagSlugs []string, excludeID string, limit int) ([]Post, error) {
+
+	if len(tagSlugs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+
+	snaps, err := p.publishedQuery("", "").
+		Where("tagSlugs", "array-contains-any", tagSlugs).
+		OrderBy("publishedAt", firestore.Desc).
+		Limit(limit + 1).
+		Documents(ctx).GetAll()
+
+	if err != nil {
+		return nil, err
+	}
+
+	var posts []Post
+	for _, snap := range snaps {
+		if snap.Ref.ID == excludeID {
+			continue
+		}
+		if len(posts) == limit {
+			break
+		}
+		var post Post
+		if err := snap.DataTo(&post); err != nil {
+			return nil, err
+		}
+		post.ID = snap.Ref.ID
+		posts = append(posts, post)
+	}
+	return posts, nil
+}
+
 func ValidID(id string) bool {
 	return docIDPattern.MatchString(id)
 }

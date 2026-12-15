@@ -1096,6 +1096,249 @@ func TestListPinned(t *testing.T) {
 	})
 }
 
+// Neighbors 給單篇頁的「前一則／後一則」用（2A.5⑦）：
+//
+//	func (p *PostStore) Neighbors(ctx context.Context, publishedAt time.Time) (prev, next *Post, err error)
+//
+// 時間軸跟列表頁同一條：已發佈的文章與筆記混在一起，依 publishedAt 排序。
+// prev 是「比 publishedAt 舊」的最新一篇，next 是「比 publishedAt 新」的最舊一篇；
+// 沒有就是 nil（不是 ErrNotFound，也不是錯誤）。草稿不算。
+// 用嚴格的 < 與 >：publishedAt 是伺服器時間戳（微秒），所以目前這篇自己不會被查到，
+// 也就不用另外排除。
+//
+// 查法（兩次查詢，各 Limit(1)，都從 publishedQuery("", "") 起頭）：
+//
+//	prev：Where publishedAt <  t，OrderBy publishedAt Desc
+//	next：Where publishedAt >  t，OrderBy publishedAt Asc    ← 要 Asc，才會拿到「最近的」較新一篇
+//
+// 索引預期可以直接沿用 posts_published（模擬器不檢查索引，所以這點要靠你在本機連真的
+// Firestore 開一篇文章確認；缺索引的話錯誤訊息會附一條建立索引的連結）。
+func TestNeighbors(t *testing.T) {
+	published := func(t *testing.T, c *firestore.Client, n, d int, extra map[string]any) {
+		t.Helper()
+		f := map[string]any{
+			"status": "published", "kind": "post", "slug": fmt.Sprintf("slug-%d", n),
+			"publishedAt": day(d), "updatedAt": day(d),
+		}
+		for k, v := range extra {
+			f[k] = v
+		}
+		seed(t, c, fakeID(n), f)
+	}
+	idOf := func(p *Post) string {
+		if p == nil {
+			return "nil"
+		}
+		return p.ID
+	}
+
+	t.Run("只有一篇 → 兩邊都是 nil", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 5, nil)
+		prev, next, err := s.Neighbors(ctx, day(5))
+		if err != nil || prev != nil || next != nil {
+			t.Errorf("得到 prev=%s next=%s err=%v，預期 nil nil nil", idOf(prev), idOf(next), err)
+		}
+	})
+
+	t.Run("中間的一篇：prev 是較舊的緊鄰，next 是較新的緊鄰", func(t *testing.T) {
+		s, c := newTestStore(t)
+		for n, d := range map[int]int{1: 1, 2: 5, 3: 9, 4: 12} {
+			published(t, c, n, d, nil)
+		}
+		prev, next, err := s.Neighbors(ctx, day(5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if idOf(prev) != fakeID(1) || idOf(next) != fakeID(3) {
+			t.Errorf("得到 prev=%s next=%s，預期 prev=%s next=%s", idOf(prev), idOf(next), fakeID(1), fakeID(3))
+		}
+	})
+
+	t.Run("最新一篇沒有 next，最舊一篇沒有 prev", func(t *testing.T) {
+		s, c := newTestStore(t)
+		for n, d := range map[int]int{1: 1, 2: 5, 3: 9} {
+			published(t, c, n, d, nil)
+		}
+		prev, next, err := s.Neighbors(ctx, day(9))
+		if err != nil || idOf(prev) != fakeID(2) || next != nil {
+			t.Errorf("最新一篇：得到 prev=%s next=%s err=%v，預期 prev=%s next=nil", idOf(prev), idOf(next), err, fakeID(2))
+		}
+		prev, next, err = s.Neighbors(ctx, day(1))
+		if err != nil || prev != nil || idOf(next) != fakeID(2) {
+			t.Errorf("最舊一篇：得到 prev=%s next=%s err=%v，預期 prev=nil next=%s", idOf(prev), idOf(next), err, fakeID(2))
+		}
+	})
+
+	t.Run("草稿不算：跳過去找下一個已發佈的", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, nil)
+		published(t, c, 2, 5, nil)
+		published(t, c, 3, 9, nil)
+		seed(t, c, fakeID(10), map[string]any{ // 夾在中間的草稿，publishedAt 刻意設成介於兩邊
+			"status": "draft", "publishedAt": day(3), "updatedAt": day(3),
+		})
+		seed(t, c, fakeID(11), map[string]any{
+			"status": "draft", "publishedAt": day(7), "updatedAt": day(7),
+		})
+		prev, next, err := s.Neighbors(ctx, day(5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if idOf(prev) != fakeID(1) || idOf(next) != fakeID(3) {
+			t.Errorf("草稿不該出現：得到 prev=%s next=%s，預期 prev=%s next=%s", idOf(prev), idOf(next), fakeID(1), fakeID(3))
+		}
+	})
+
+	t.Run("文章與筆記混在同一條時間軸", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, map[string]any{"kind": "note"})
+		published(t, c, 2, 5, map[string]any{"kind": "post"})
+		published(t, c, 3, 9, map[string]any{"kind": "note"})
+		prev, next, err := s.Neighbors(ctx, day(5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if idOf(prev) != fakeID(1) || idOf(next) != fakeID(3) {
+			t.Errorf("得到 prev=%s next=%s，預期 prev=%s next=%s", idOf(prev), idOf(next), fakeID(1), fakeID(3))
+		}
+		if prev.Kind != "note" || next.Kind != "note" {
+			t.Errorf("kind 要照實帶回來：%q %q", prev.Kind, next.Kind)
+		}
+	})
+
+	t.Run("回傳的是完整的文章資料，ID 已補上", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, map[string]any{"slug": "older", "title": "較舊的一篇", "tagSlugs": []string{"go"}})
+		published(t, c, 2, 5, nil)
+		prev, _, err := s.Neighbors(ctx, day(5))
+		if err != nil || prev == nil {
+			t.Fatalf("prev=%v err=%v", prev, err)
+		}
+		if prev.ID != fakeID(1) || prev.Slug != "older" || prev.Title != "較舊的一篇" ||
+			len(prev.TagSlugs) != 1 || prev.TagSlugs[0] != "go" ||
+			prev.PublishedAt == nil || !prev.PublishedAt.Equal(day(1)) {
+			t.Errorf("欄位不對：%+v", prev)
+		}
+	})
+}
+
+// ListRelated 給單篇頁的「相關文章」用（2A.5⑦）：
+//
+//	func (p *PostStore) ListRelated(ctx context.Context, tagSlugs []string, excludeID string, limit int) ([]Post, error)
+//
+// 已發佈、tagSlugs 跟傳入的任一標籤有交集、排除 excludeID（目前這篇），
+// publishedAt 新到舊、同時間 ID 大到小，最多 limit 篇。文章與筆記都算，草稿不算。
+// 沒有符合的 → 空的、nil error。tagSlugs 是空的或 limit <= 0 → 空的、nil error（不要去查）。
+//
+// 建議的查法：publishedQuery("", "").Where("tagSlugs", "array-contains-any", tagSlugs)
+// 加上同 ListPinned 的排序，Limit(limit + 1)，在程式裡濾掉 excludeID 再截到 limit 篇
+// （目前這篇自己通常是最新的，直接 Limit(limit) 會少拿一篇）。
+// 同一篇有多個共同標籤時只會出現一次（Firestore 一份文件只會符合一次）。
+// 索引預期沿用 posts_by_tag，確認方式同 TestNeighbors。
+func TestListRelated(t *testing.T) {
+	published := func(t *testing.T, c *firestore.Client, n, d int, tags []string, extra map[string]any) {
+		t.Helper()
+		f := map[string]any{
+			"status": "published", "kind": "post", "slug": fmt.Sprintf("slug-%d", n),
+			"tagSlugs": tags, "publishedAt": day(d), "updatedAt": day(d),
+		}
+		for k, v := range extra {
+			f[k] = v
+		}
+		seed(t, c, fakeID(n), f)
+	}
+	check := func(t *testing.T, got []Post, err error, want ...string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := ids(got)
+		if len(g) != len(want) {
+			t.Fatalf("得到 %v，預期 %v", g, want)
+		}
+		for i := range want {
+			if g[i] != want[i] {
+				t.Fatalf("得到 %v，預期 %v", g, want)
+			}
+		}
+	}
+
+	t.Run("沒有共同標籤 → 空的", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"rust"}, nil)
+		got, err := s.ListRelated(ctx, []string{"go"}, fakeID(99), 3)
+		check(t, got, err)
+	})
+
+	t.Run("排除目前這一篇，而且它不佔名額", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go"}, nil)
+		published(t, c, 2, 2, []string{"go"}, nil)
+		published(t, c, 3, 3, []string{"go"}, nil)
+		published(t, c, 4, 9, []string{"go"}, nil) // 目前這篇，最新
+		got, err := s.ListRelated(ctx, []string{"go"}, fakeID(4), 3)
+		check(t, got, err, fakeID(3), fakeID(2), fakeID(1))
+	})
+
+	t.Run("任一標籤有交集就算，同時符合多個標籤只出現一次", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go"}, nil)
+		published(t, c, 2, 2, []string{"gcp"}, nil)
+		published(t, c, 3, 3, []string{"go", "gcp"}, nil) // 兩個都符合
+		published(t, c, 4, 4, []string{"rust"}, nil)      // 都不符合
+		got, err := s.ListRelated(ctx, []string{"go", "gcp"}, fakeID(99), 5)
+		check(t, got, err, fakeID(3), fakeID(2), fakeID(1))
+	})
+
+	t.Run("草稿不算，文章與筆記都算", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go"}, map[string]any{"kind": "note"})
+		published(t, c, 2, 2, []string{"go"}, map[string]any{"kind": "post"})
+		published(t, c, 3, 3, []string{"go"}, map[string]any{"status": "draft"})
+		got, err := s.ListRelated(ctx, []string{"go"}, fakeID(99), 5)
+		check(t, got, err, fakeID(2), fakeID(1))
+	})
+
+	t.Run("超過 limit 只回最新的 limit 篇；發佈時間相同時 ID 大的優先", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go"}, nil)
+		for _, n := range []int{20, 21, 22} {
+			published(t, c, n, 5, []string{"go"}, nil)
+		}
+		got, err := s.ListRelated(ctx, []string{"go"}, fakeID(99), 3)
+		check(t, got, err, fakeID(22), fakeID(21), fakeID(20))
+	})
+
+	t.Run("tagSlugs 是空的或 limit <= 0 → 空的，不報錯", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go"}, nil)
+		for _, tc := range []struct {
+			tags  []string
+			limit int
+		}{{nil, 3}, {[]string{}, 3}, {[]string{"go"}, 0}, {[]string{"go"}, -1}} {
+			got, err := s.ListRelated(ctx, tc.tags, fakeID(99), tc.limit)
+			if err != nil || len(got) != 0 {
+				t.Errorf("tags=%v limit=%d：得到 %v, %v，預期空的、nil", tc.tags, tc.limit, ids(got), err)
+			}
+		}
+	})
+
+	t.Run("回傳的是完整的文章資料，ID 已補上", func(t *testing.T) {
+		s, c := newTestStore(t)
+		published(t, c, 1, 1, []string{"go", "gcp"}, map[string]any{"slug": "related-one", "title": "相關的一篇"})
+		got, err := s.ListRelated(ctx, []string{"go"}, fakeID(99), 3)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("得到 %v, %v", ids(got), err)
+		}
+		p := got[0]
+		if p.ID != fakeID(1) || p.Slug != "related-one" || p.Title != "相關的一篇" || len(p.TagSlugs) != 2 ||
+			p.PublishedAt == nil || !p.PublishedAt.Equal(day(1)) {
+			t.Errorf("欄位不對：%+v", p)
+		}
+	})
+}
+
 // ListAllPublished 給 sitemap（5.4）和之後的搜尋索引（5.9）用：
 // 所有已發佈的文章與筆記，不分頁，順序跟 ListPublished 一樣（publishedAt 新到舊，同時間 ID 大到小）。
 func TestListAllPublished(t *testing.T) {

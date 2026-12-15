@@ -26,7 +26,7 @@ package handler
 // 建議順序：Success → NoCover → UpdatedAt → NoteBreadcrumb → NotFound → InvalidSlug
 //           → StoreError → TagStoreError → RenderFails。
 //
-// 這一步先不做：上一篇／下一篇／相關文章、摘要留空時從內文產生、Cache-Control。
+// 這一步先不做：摘要留空時從內文產生、Cache-Control。上一篇／下一篇／相關文章見 public_post_nav_test.go。
 
 import (
 	"context"
@@ -88,6 +88,34 @@ type fakePagePosts struct {
 	pinned       []store.Post
 	pinnedErr    error
 	pinnedLimits []int // 每一次 ListPinned 收到的 limit
+
+	// 單篇頁的前一則／後一則、相關文章用（2A.5⑦）。沒設就是沒有、沒有錯誤
+	prev, next     *store.Post
+	neighborsErr   error
+	neighborsCalls []neighborsCall
+	related        []store.Post
+	relatedErr     error
+	relatedCalls   []relatedCall
+}
+
+type neighborsCall struct {
+	publishedAt time.Time
+}
+
+type relatedCall struct {
+	tags      []string
+	excludeID string
+	limit     int
+}
+
+func (f *fakePagePosts) Neighbors(_ context.Context, publishedAt time.Time) (*store.Post, *store.Post, error) {
+	f.neighborsCalls = append(f.neighborsCalls, neighborsCall{publishedAt})
+	return f.prev, f.next, f.neighborsErr
+}
+
+func (f *fakePagePosts) ListRelated(_ context.Context, tagSlugs []string, excludeID string, limit int) ([]store.Post, error) {
+	f.relatedCalls = append(f.relatedCalls, relatedCall{tagSlugs, excludeID, limit})
+	return f.related, f.relatedErr
 }
 
 type listCall struct {
@@ -251,7 +279,7 @@ func TestPostPageSuccess(t *testing.T) {
 		t.Errorf("發布三天後修改過，UpdatedAt 應有值：%v", p.UpdatedAt)
 	}
 	if p.Prev != nil || p.Next != nil || len(p.Related) != 0 || p.IsDraft {
-		t.Errorf("這一步不做上下篇、相關文章、草稿預覽：%+v", p)
+		t.Errorf("假的 store 沒給前後一則與相關文章，這幾個欄位要是空的、也不是草稿：%+v", p)
 	}
 
 	m := vm.Meta

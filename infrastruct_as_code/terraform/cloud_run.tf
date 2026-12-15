@@ -110,9 +110,15 @@ resource "google_cloud_run_v2_service" "server" {
   # The image is replaced by the deploy pipeline, not by Terraform. Without
   # this, every `terraform apply` after a deploy would try to roll the
   # service back to var.server_image.
+  #
+  # The pipeline also stamps each revision with labels (commit-sha,
+  # managed-by, ...). They are bookkeeping, not configuration, and the
+  # pipeline owns them: without ignoring them every plan shows them being
+  # stripped, which makes a routine `terraform apply` look riskier than it is.
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].labels,
       client,
       client_version,
     ]

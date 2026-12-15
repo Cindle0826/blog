@@ -170,10 +170,11 @@ Firestore 單欄位索引是自動的，複合查詢要另外建。
 
 | 資源 | 欄位 | 服務的查詢 |
 |---|---|---|
-| `posts_published` | `status, publishedAt DESC` | 不分類型、不分標籤的最新文章 |
+| `posts_published` | `status, publishedAt DESC` | 不分類型、不分標籤的最新文章；單篇頁的「前一則」（`Neighbors`，`publishedAt <`、Desc） |
+| `posts_published_asc` | `status, publishedAt ASC` | 單篇頁的「後一則」（`Neighbors`，`publishedAt >`、Asc）。Firestore 不會把 DESC 索引反向掃描來用，2026-12-16 實測缺它會 `FailedPrecondition` |
 | `posts_by_kind` | `status, kind, publishedAt DESC` | 首頁、`/posts`、`/notes` |
 | `posts_pinned` | `status, pinned, publishedAt DESC` | 首頁置頂區塊（`ListPinned`，文章與筆記不分，最多 3 篇） |
-| `posts_by_tag` | `status, tagSlugs CONTAINS, publishedAt DESC` | 標籤頁 |
+| `posts_by_tag` | `status, tagSlugs CONTAINS, publishedAt DESC` | 標籤頁；單篇頁的相關文章（`ListRelated`，`array-contains-any`） |
 | `posts_admin` | `status, updatedAt DESC` | 後台列表 |
 
 沒有索引的話，查詢會在**執行期**才失敗，錯誤訊息裡附一個可以點的 Console 連結。

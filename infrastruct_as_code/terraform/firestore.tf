@@ -63,6 +63,27 @@ resource "google_firestore_index" "posts_published" {
   }
 }
 
+# The "next post" link on a post page: published items newer than the current
+# one, oldest first. Served by PostStore.Neighbors (publishedAt > t, ASC).
+# Firestore does NOT reuse posts_published by scanning it backwards: on
+# 2026-12-16 the query failed with FailedPrecondition ("requires an index")
+# against the real database, which the emulator never reports. The "previous
+# post" query (publishedAt < t, DESC) is served by posts_published.
+resource "google_firestore_index" "posts_published_asc" {
+  project    = var.project_id
+  database   = google_firestore_database.default.name
+  collection = "posts"
+
+  fields {
+    field_path = "status"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "publishedAt"
+    order      = "ASCENDING"
+  }
+}
+
 # The pinned section on the home page: published + pinned == true, newest
 # first, any kind (posts and notes together). Served by PostStore.ListPinned.
 # Changing the fields of an index replaces it; nothing else used the old

@@ -120,7 +120,7 @@
 - [x] 2A.2　`internal/store` — Firestore client 與 CRUD（進度見 4.3 的表）
   - `PostStore`：後台用 Create、Get、List、Delete、SetPublished、Update；公開頁用 GetPublishedBySlug、ListPublished、CountPublished、ListAllPublished
   - `TagStore`、`ImageStore` 都完成
-  - 公開頁面還缺的查詢（上一篇／下一篇、相關文章、依標籤的日期清單）隨 2A.5⑦ 補上
+  - 上一篇／下一篇（`Neighbors`）、相關文章（`ListRelated`）已在 2A.5⑦a 補上；還缺依標籤的日期清單
 - [x] 2A.3　`internal/markdown` — goldmark + chroma + bluemonday，產出 `html`／`toc`／`readingMin`／`hasCode`（2026-12-11）
   - `Render` 回傳 `Result{HTML, TOC, ReadingMin, HasCode}`
   - 標題 id 保留中文，並在同一篇內去重
@@ -149,7 +149,10 @@
   - [x] ⑤ `GET /tags`、`GET /tags/{slug}`（標籤不存在或 0 篇 → 404；共用 `listPage`/`listConfig`、`rankedTags`；規格 `public_tags_test.go`）（2026-12-12）。
   - [x] ⑥ `GET /about`、`GET /search`（2026-12-12）。關於頁內文**寫在模板** `about.gohtml`（取 `Site.Author.Bio`，`html/template` 自動跳脫，所以 `AboutVM` 沒有 `HTML` 欄位）；
         搜尋頁 `NoIndex`。搜尋連結從導覽列移到站名旁、降級成小字。規格 `public_static_test.go`、跳脫測試在 `internal/view/render_test.go`
-  - [ ] ⑦ 單篇頁補上一篇／下一篇／相關文章；`GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
+  - [x] ⑦a 單篇頁的前一則／後一則／相關文章（2026-12-16，尚未部署）。`PostStore.Neighbors(ctx, publishedAt)`：已發佈、文章與筆記同一條時間軸，嚴格 `<`／`>` 各取 1 篇（`<` 用 Desc、`>` 用 Asc），沒有就 nil；
+        `PostStore.ListRelated(ctx, tagSlugs, excludeID, limit)`：`array-contains-any`、publishedAt 新到舊、`Limit(limit+1)` 後在程式裡濾掉自己；`PostRelated = 3`。
+        兩者失敗都只記日誌、文章照常顯示。規格 `TestNeighbors`、`TestListRelated`、`public_post_nav_test.go`。索引：「前一則」沿用 `posts_published`、相關文章沿用 `posts_by_tag`，但「後一則」要新增 `posts_published_asc`（`status, publishedAt ASC`，2026-12-16 本機連真的 Firestore 實測缺它會 `FailedPrecondition`；模擬器不檢查索引）。**部署前必須先 `terraform apply` 並等索引 READY**
+  - [ ] ⑦b `GET /preview/{id}` 草稿預覽　**【上線後】**（模板已處理空值，沒有它文章頁照樣完整）
   - [x] ⑧ 接進 `main.go`，Cache-Control 先用路由表的值（記憶體快取等 2A.6）
 - [ ] 2A.6　快取：清除 CDN（`POST /api/cache/purge`）＋ Go 記憶體快取　**【2026-12-13 提前：改過的文章最久一小時才更新】**
   - **這是兩件分開的事**

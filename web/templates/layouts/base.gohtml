@@ -48,8 +48,13 @@
 
   {{- /* ── Feed / 圖示 ─────────────────────────────── */}}
   {{- /* feed：5.5 的 /feed.xml 做好之後，在這裡補回 <link rel="alternate" type="application/atom+xml" ...>，現在放會指到 404。 */}}
-  <link rel="icon" href="{{ asset "img/favicon.svg" }}" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="{{ asset "img/apple-touch-icon.png" }}">
+  {{- /* 圖示的網址刻意不用 asset（不掛 ?v=版本）：Google 規定 favicon 網址要穩定，每次發版都換網址會一直拿不到。
+         Google 也不支援 SVG（支援 BMP/GIF/ICO/PNG/JPEG/PPM/TIFF），所以用 192×192 的 PNG。
+         代價：/static/ 是一年 immutable 快取。換圖時最穩的做法是換檔名（例如 favicon-192-2.png）並改這裡的 href；
+         原檔覆蓋的話，要手動 PURGE cindle.dev 與 cindle-blog.web.app 兩個網域（scripts/purge-pages.sh 不會清靜態檔），
+         而且 PURGE 清不到使用者瀏覽器，看過舊圖的人最久一年看不到新圖。 */}}
+  <link rel="icon" href="/static/img/favicon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
   <meta name="theme-color" content="#f6f0eb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1f191b" media="(prefers-color-scheme: dark)">
 

@@ -66,6 +66,10 @@ func newPolicy() *bluemonday.Policy {
 	// 但 h4 不進目錄（目錄只收 h2、h3），所以名詞才不會擠滿右側目錄。
 	p.AllowAttrs("id").Matching(regexp.MustCompile(`^[\p{L}\p{N}\-_]+$`)).OnElements("h2", "h3", "h4")
 
+	// 圖片說明（alt）：bluemonday 預設只放行英數字與少數標點，全形標點、冒號、
+	// 雙引號一出現整個 alt 就被丟掉。alt 的值輸出時會被跳脫，不會有 XSS。
+	p.AllowAttrs("alt").OnElements("img")
+
 	// 任務清單 - [ ]：只放行唯讀的核取方塊。type 只能是 checkbox，屬性只放 checked、disabled。
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^checkbox$`)).OnElements("input")
 	p.AllowAttrs("checked", "disabled").OnElements("input")

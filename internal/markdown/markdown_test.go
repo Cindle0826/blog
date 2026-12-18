@@ -520,3 +520,9 @@ func TestNewSyntaxDoesNotAffectTOCOrReadingTime(t *testing.T) {
 		t.Errorf("350 字的提示框應是 1 分鐘（標記不算字數），實際 %d", got)
 	}
 }
+
+// 圖片說明常有全形標點與冒號，不能因為字元而整個 alt 被丟掉。
+func TestImageAltKeepsPunctuation(t *testing.T) {
+	html := render(t, `![架構圖：使用者（桌面版），第一步](/a.png)`+"\n").HTML
+	mustContain(t, html, `alt="架構圖：使用者（桌面版），第一步"`)
+}

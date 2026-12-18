@@ -15,3 +15,13 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+// markdown-it 的外掛沒有附型別宣告；外掛本身就是 (md) => void
+declare module 'markdown-it-footnote' {
+  const plugin: import('markdown-it').PluginSimple
+  export default plugin
+}
+declare module 'markdown-it-deflist' {
+  const plugin: import('markdown-it').PluginSimple
+  export default plugin
+}

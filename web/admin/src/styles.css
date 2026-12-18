@@ -559,6 +559,21 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
 }
 .md-btn:hover { color: var(--fg); border-color: var(--border-strong); background: var(--bg-sunken); }
 .md-btn--mono { font-family: var(--font-code); }
+.md-select {
+  padding: 0.2rem 0.4rem;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.md-select:hover:not(:disabled) { color: var(--fg); border-color: var(--border-strong); background: var(--bg-sunken); }
+.md-select:disabled { opacity: 0.5; cursor: not-allowed; }
+.md-bar__side { display: flex; align-items: baseline; gap: var(--sp-4); margin-left: auto; }
+.md-stats { margin: 0; font-size: 0.8rem; white-space: nowrap; }
 
 .md-editor {
   min-width: 0;
@@ -639,6 +654,30 @@ code, .mono { font-family: var(--font-code); font-size: 0.86em; }
   border-radius: 4px;
   background: var(--bg-elev);
 }
+
+/* 後端新支援的語法：任務清單、摺疊、定義列表、腳註、提示框（對應公開站 main.css 的同名規則） */
+.prose li:has(> input[type='checkbox']) { list-style: none; margin-left: -1.4em; }
+.prose li > input[type='checkbox'] { margin: 0 0.5em 0 0; accent-color: var(--accent); }
+.prose li:has(> input:checked) { color: var(--fg-muted); }
+.prose details { padding: var(--sp-2) 0; border-block: 1px solid var(--border); }
+.prose summary { cursor: pointer; font-weight: 600; }
+.prose details[open] > summary { margin-bottom: var(--sp-2); }
+.prose dt { margin-top: var(--sp-4); font-weight: 700; }
+.prose dt:first-child { margin-top: 0; }
+.prose dd { margin: 0.25em 0 0; padding-left: var(--sp-4); border-left: 1px solid var(--border); }
+.prose sup { font-size: 0.75em; line-height: 0; }
+.prose .footnotes { margin-top: var(--sp-7); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--fg-muted); }
+.prose .footnotes hr { display: none; }
+.prose .footnote-backref { margin-left: 0.5em; white-space: nowrap; }
+.prose blockquote.callout { padding: var(--sp-3) var(--sp-4); background: var(--bg-sunken); border-left: 3px solid var(--fg); color: var(--fg); }
+.prose blockquote.callout::before { display: block; margin-bottom: 0.2em; font-size: 0.85rem; font-weight: 700; }
+.prose .callout-note::before { content: '註記'; }
+.prose .callout-tip::before { content: '提示'; }
+.prose .callout-important::before { content: '重要'; }
+.prose .callout-warning::before { content: '警告'; }
+.prose .callout-caution::before { content: '小心'; }
+.prose :is(.callout-important, .callout-warning, .callout-caution) { border-left-color: var(--accent); }
+.prose :is(.callout-important, .callout-warning, .callout-caution)::before { color: var(--accent); }
 
 /* 窄螢幕：兩欄放不下，改成「編輯／預覽」切換 */
 @media (max-width: 60rem) {

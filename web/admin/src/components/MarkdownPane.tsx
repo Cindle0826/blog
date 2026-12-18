@@ -6,7 +6,8 @@ import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  codeBlock, insertLink, insertTable, toggleLinePrefix, wrapInline,
+  type CalloutType, codeBlock, codeBlockWith, insertCallout, insertDefinition, insertDetails, insertFootnote,
+  insertLink, insertRule, insertTable, linkToTerm, readingStats, shiftListItems, termsOf, toggleLinePrefix, wrapInline,
 } from '../editor/commands'
 import { ACCEPT, imageDropPaste, insertImages, pickImages, type UploadStatus } from '../editor/imageUpload'
 import { renderMarkdown } from '../markdown'
@@ -47,26 +48,68 @@ const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const bold = wrapInline('**', '**', '粗體')
 const italic = wrapInline('*', '*', '斜體')
 const inlineCode = wrapInline('`', '`', 'code')
+const strike = wrapInline('~~', '~~', '刪除線')
+const kbd = wrapInline('<kbd>', '</kbd>', 'Ctrl')
+const indent = shiftListItems(1)
+const outdent = shiftListItems(-1)
+
+const CALLOUTS: { value: CalloutType; label: string }[] = [
+  { value: 'NOTE', label: '註記' },
+  { value: 'TIP', label: '提示' },
+  { value: 'IMPORTANT', label: '重要' },
+  { value: 'WARNING', label: '警告' },
+  { value: 'CAUTION', label: '小心' },
+]
+
+// 程式碼區塊可選的語言（後端用 chroma 上色，這些都是它認得的名稱）
+const LANGS: { value: string; label: string }[] = [
+  { value: 'go', label: 'Go' },
+  { value: 'bash', label: 'Shell' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'json', label: 'JSON' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'hcl', label: 'Terraform（HCL）' },
+  { value: 'dockerfile', label: 'Dockerfile' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'python', label: 'Python' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'html', label: 'HTML' },
+  { value: 'css', label: 'CSS' },
+  { value: 'diff', label: 'Diff' },
+]
 
 const GROUPS: ToolbarItem[][] = [
   [
     { label: 'H2', title: '大標題', run: toggleLinePrefix({ kind: 'heading', level: 2 }), mono: true },
     { label: 'H3', title: '小標題', run: toggleLinePrefix({ kind: 'heading', level: 3 }), mono: true },
+    { label: 'H4', title: '名詞解釋標題（不進目錄）', run: toggleLinePrefix({ kind: 'heading', level: 4 }), mono: true },
   ],
   [
     { label: '粗體', title: `粗體（${MOD}B）`, run: bold },
     { label: '斜體', title: `斜體（${MOD}I）`, run: italic },
+    { label: '刪除線', title: `刪除線（${MOD}⇧X）`, run: strike },
     { label: '行內碼', title: '行內程式碼', run: inlineCode },
+    { label: '按鍵', title: '鍵盤按鍵（<kbd>）', run: kbd },
   ],
   [
     { label: '程式碼區塊', title: '程式碼區塊', run: codeBlock },
     { label: '連結', title: `連結（${MOD}K）`, run: insertLink },
+    { label: '腳註', title: '腳註：游標處插入 [^1]，並在文末補上註腳內容', run: insertFootnote },
   ],
   [
     { label: '引言', title: '引言', run: toggleLinePrefix({ kind: 'quote' }) },
     { label: '清單', title: '項目清單', run: toggleLinePrefix({ kind: 'bullet' }) },
     { label: '編號', title: '編號清單', run: toggleLinePrefix({ kind: 'ordered' }) },
+    { label: '任務', title: '任務清單（- [ ]）', run: toggleLinePrefix({ kind: 'task' }) },
+    { label: '縮排', title: `清單縮排成子項目（Tab 或 ${MOD}]）`, run: indent },
+    { label: '取消縮排', title: `清單退回上一層（Shift+Tab 或 ${MOD}[）`, run: outdent },
+  ],
+  [
     { label: '表格', title: '表格', run: insertTable },
+    { label: '分隔線', title: '分隔線（獨立一行的 ---）', run: insertRule },
+    { label: '摺疊', title: '摺疊區塊（點標題展開）', run: insertDetails },
+    { label: '定義', title: '定義列表（名詞與解釋）', run: insertDefinition },
   ],
 ]
 
@@ -115,6 +158,12 @@ export function MarkdownPane({ value, onChange }: { value: string; onChange: (v:
             { key: 'Mod-b', run: bold },
             { key: 'Mod-i', run: italic },
             { key: 'Mod-k', run: insertLink },
+            { key: 'Mod-Shift-x', run: strike },
+            // 非清單的行這兩個指令回傳 false，Tab 照常移動焦點，不會把鍵盤卡在編輯器裡
+            { key: 'Tab', run: indent },
+            { key: 'Shift-Tab', run: outdent },
+            { key: 'Mod-]', run: indent },
+            { key: 'Mod-[', run: outdent },
             ...defaultKeymap,
             ...historyKeymap,
           ]),
@@ -175,6 +224,12 @@ export function MarkdownPane({ value, onChange }: { value: string; onChange: (v:
     e.preventDefault()
     const href = a.getAttribute('href') ?? ''
     if (/^https?:\/\//.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
+    // 頁內連結（腳註、回到內文）：只在預覽區裡捲動，不動網址
+    else if (href.startsWith('#') && href.length > 1) {
+      let id = href.slice(1)
+      try { id = decodeURIComponent(id) } catch { /* 用原字串 */ }
+      previewRef.current?.querySelector(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
+    }
   }
 
   const run = (fn: ToolbarItem['run']) => {
@@ -192,6 +247,37 @@ export function MarkdownPane({ value, onChange }: { value: string; onChange: (v:
   }
 
   const empty = value.trim() === ''
+
+  // 文中現有的 #### 名詞標題，給「名詞連結」下拉選單用
+  const terms = useMemo(() => termsOf(deferred), [deferred])
+
+  // 字數與閱讀時間：從預覽 HTML 算（程式碼區塊不算），用 DOMParser 解析，不會載入圖片
+  const stats = useMemo(() => {
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    doc.querySelectorAll('pre').forEach((n) => n.remove())
+    return readingStats(doc.body.textContent ?? '')
+  }, [html])
+
+  const onPickLang = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const lang = e.target.value
+    e.target.value = '' // 回到提示字，下次選同一個語言才會再觸發
+    const view = viewRef.current
+    if (view && lang) codeBlockWith(lang)(view)
+  }
+
+  const onPickCallout = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const type = e.target.value as CalloutType | ''
+    e.target.value = ''
+    const view = viewRef.current
+    if (view && type) insertCallout(type)(view)
+  }
+
+  const onPickTerm = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const term = terms[Number(e.target.value)]
+    e.target.value = ''
+    const view = viewRef.current
+    if (view && term) linkToTerm(term)(view)
+  }
 
   return (
     <div className="md-pane" data-pane={pane}>
@@ -227,8 +313,33 @@ export function MarkdownPane({ value, onChange }: { value: string; onChange: (v:
             </button>
             <input ref={fileInput} type="file" accept={ACCEPT} multiple hidden onChange={onPick} />
           </div>
+          <div className="md-toolbar__group">
+            <select className="md-select" aria-label="程式碼區塊（選語言）" title="插入指定語言的程式碼區塊"
+              value="" onChange={onPickLang}>
+              <option value="">程式碼語言</option>
+              {LANGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
+            <select className="md-select" aria-label="提示框" title="把選取的段落變成提示框（沒選取就插入空的）"
+              value="" onChange={onPickCallout}>
+              <option value="">提示框</option>
+              {CALLOUTS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+            <select className="md-select" aria-label="名詞連結" disabled={terms.length === 0}
+              title={terms.length === 0
+                ? '文中還沒有 #### 名詞標題可以連'
+                : '把選取的文字連到文中的 #### 名詞標題'}
+              value="" onChange={onPickTerm}>
+              <option value="">名詞連結</option>
+              {terms.map((t, i) => <option key={`${t.id}`} value={i}>{t.text}</option>)}
+            </select>
+          </div>
         </div>
-        <p className="md-note muted">預覽是近似的樣子，以預覽站為準</p>
+        <div className="md-bar__side">
+          <p className="md-stats muted" aria-label="字數與閱讀時間">
+            約 {stats.chars.toLocaleString('zh-TW')} 字・約 {stats.minutes} 分鐘
+          </p>
+          <p className="md-note muted">預覽是近似的樣子，以預覽站為準</p>
+        </div>
       </div>
 
       {uploading > 0 && <p className="md-status" role="status">圖片上傳中（還有 {uploading} 張）</p>}

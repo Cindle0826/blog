@@ -370,9 +370,13 @@ mark {
 .prose > * + * { margin-top: 1.3em; }
 .prose a { text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .22em; text-decoration-color: var(--accent); }
 .prose a:hover { background: var(--hl); }
-.prose h2, .prose h3 { position: relative; line-height: 1.4; scroll-margin-top: 1rem; }
+.prose :is(h2, h3, h4) { position: relative; line-height: 1.4; scroll-margin-top: 1rem; }
 .prose h2 { margin-top: 2.6em; font-size: var(--s-lead); }
 .prose h3 { margin-top: 2em; font-size: 1.1rem; }
+/* h4 是名詞解釋用的：不進目錄、不在豎線上畫點。從正文連過來時，用螢光筆標出落在哪一條 */
+.prose h4 { margin-top: 1.7em; font-size: 1rem; font-weight: 700; }
+.prose h4 + * { margin-top: .4em; }
+.prose h4:target { width: fit-content; background: var(--hl); box-shadow: 0 0 0 .3em var(--hl); }
 /* 文章裡，每個標題是豎線上的一個點 */
 .tpost-body .prose :is(h2, h3)::after {
   content: ''; position: absolute; top: .55em; z-index: 1;
@@ -402,6 +406,44 @@ mark {
 .prose th { text-align: left; font-weight: 600; padding: 10px 16px 10px 0; border-bottom: var(--rail-w) solid var(--ink); }
 .prose td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--rule); }
 .prose kbd { font-family: var(--f-mono); font-size: .8em; padding: .1em .45em; background: var(--chip); }
+
+/* 任務清單：用瀏覽器原生的核取方塊（唯讀），只改顏色；做完的項目字變淡 */
+.prose li:has(> input[type='checkbox']) { list-style: none; margin-left: -1.5em; }
+.prose li > input[type='checkbox'] { margin: 0 .6em 0 0; accent-color: var(--accent); }
+.prose li:has(> input:checked) { color: var(--muted); }
+
+/* 摺疊區塊：上下各一條細線，點標題展開 */
+.prose details { padding: .7em 0; border-block: 1px solid var(--rule); }
+.prose details + details { margin-top: 0; border-top: 0; }
+.prose summary { cursor: pointer; font-weight: 600; }
+.prose summary:hover { background: var(--hl); }
+.prose details[open] > summary { margin-bottom: .6em; }
+
+/* 定義列表：名詞粗體，解釋縮一點、左邊一條細線 */
+.prose dt { margin-top: 1.1em; font-weight: 700; }
+.prose dt:first-child { margin-top: 0; }
+.prose dd { margin: .25em 0 0; padding-left: 1em; border-left: 1px solid var(--rule); }
+
+/* 腳註：文末一個小區塊。點註腳跳過去時，用螢光筆標出落在哪一條，「回到內文」回到原處 */
+.prose sup { font-size: .75em; line-height: 0; }
+.prose .footnotes { margin-top: 3em; padding-top: 1em; border-top: 1px solid var(--rule); font-size: var(--s-small); color: var(--muted); }
+.prose .footnotes hr { display: none; }
+.prose .footnotes li:target { background: var(--hl); color: var(--ink); }
+.prose sup:target a { background: var(--hl); }
+.prose .footnote-backref { margin-left: .5em; white-space: nowrap; }
+
+/* 提示框：左邊一條線加灰底，標題文字由 CSS 補（後端只給 class）。
+   用線的顏色與標題文字區分類型，不用圖示、不靠顏色單獨傳達 */
+.prose blockquote.callout { padding: .9em 1.1em; background: var(--chip); border-left: 3px solid var(--ink); font: inherit; line-height: 1.8; }
+.prose blockquote.callout::before { display: block; margin-bottom: .2em; font-size: var(--s-small); font-weight: 700; }
+.prose blockquote.callout > * + * { margin-top: .6em; }
+.prose .callout-note::before { content: '註記'; }
+.prose .callout-tip::before { content: '提示'; }
+.prose .callout-important::before { content: '重要'; }
+.prose .callout-warning::before { content: '警告'; }
+.prose .callout-caution::before { content: '小心'; }
+.prose :is(.callout-important, .callout-warning, .callout-caution) { border-left-color: var(--accent); }
+.prose :is(.callout-important, .callout-warning, .callout-caution)::before { color: var(--accent); }
 
 .tpost-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 1.4rem 0 0 calc(var(--date-w) + var(--gap) + var(--node) + var(--gap)); }
 .tpost-nav a { display: block; font: var(--w-title) 1.1rem/1.5 var(--f-title); }

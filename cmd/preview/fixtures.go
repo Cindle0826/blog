@@ -21,6 +21,16 @@ var samplePostMD string
 //go:embed long.md
 var longPostMD string
 
+// glossaryPostMD 用來看「名詞解釋」：## 名詞解釋 底下是 #### 名詞（不進目錄），正文用 [名詞](#id) 連過去。
+//
+//go:embed glossary.md
+var glossaryPostMD string
+
+// featuresPostMD 用來看新語法（任務清單、摺疊、腳註、定義列表、提示框）在公開站的樣子。
+//
+//go:embed features.md
+var featuresPostMD string
+
 // 這個檔案是假資料。真資料上線後它仍然有價值：
 // 改版面時不必連到 Firestore，而且內容刻意塞滿各種邊界情況
 // （超長標題、沒有封面、沒有摘要、中英混排、表格、程式碼），
@@ -293,8 +303,13 @@ func fixturePost(site view.Site, slug string) view.PostVM {
 
 	// 內文用真的 markdown.Render 轉出來，預覽看到的就是後台存檔後的真實輸出
 	md := samplePostMD
-	if slug == "building-this-blog" {
+	switch slug {
+	case "building-this-blog":
 		md = longPostMD
+	case "go-http-timeouts":
+		md = glossaryPostMD
+	case "k8s-probe-misconfiguration":
+		md = featuresPostMD
 	}
 	rendered, err := markdown.Render(md)
 	if err != nil {

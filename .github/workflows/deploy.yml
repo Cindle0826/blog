@@ -106,6 +106,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
       # --omit=dev：只查會進到使用者瀏覽器的套件。vite 之類的建置工具有弱點，
       # 通常影響不到上線的東西，全查會常常被無關的 dev 套件擋住。
       # --audit-level=high：low／moderate 只提醒，high 以上才失敗。

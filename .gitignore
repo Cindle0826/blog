@@ -45,3 +45,4 @@ deploy/hosting/
 
 # Lighthouse 報告（本機跑出來的 JSON，每份幾百 KB，不進版本控制）
 .lighthouse/
+seo-result/

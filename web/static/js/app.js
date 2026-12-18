@@ -68,10 +68,18 @@
      初始值已經由 base.gohtml 裡的 inline script 設好了（避免閃白），
      這裡只負責「按下去換一個」。 */
   const toggle = document.querySelector('[data-theme-toggle]');
+  /* 按鈕上看得到的字是「深色」或「淺色」（手機選單裡是「切換成深色」）；
+     無障礙名稱要包含看得到的字，語音控制說「點深色」才找得到。所以名稱跟著目前主題換。
+     沒有 JS 時用模板裡的靜態名稱（同時包含兩個詞）。 */
+  function syncThemeLabel() {
+    if (toggle) toggle.setAttribute('aria-label', root.dataset.theme === 'dark' ? '切換成淺色' : '切換成深色');
+  }
+  syncThemeLabel();
   if (toggle) {
     toggle.addEventListener('click', function () {
       const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
       root.dataset.theme = next;
+      syncThemeLabel();
       try {
         localStorage.setItem('theme', next);
       } catch (e) {
@@ -86,6 +94,7 @@
     media.addEventListener('change', function (e) {
       if (!localStorage.getItem('theme')) {
         root.dataset.theme = e.matches ? 'dark' : 'light';
+        syncThemeLabel();
       }
     });
   } catch (e) { /* 舊瀏覽器沒有 addEventListener on MediaQueryList */ }

@@ -195,6 +195,27 @@ func TestHeadingIDs(t *testing.T) {
 	}
 }
 
+// h4 用來放名詞解釋：要保留（中文）id 讓 [名詞](#id) 跳得到，但不進目錄、也不加 # 錨點。
+func TestH4KeepsIDButStaysOutOfTOC(t *testing.T) {
+	src := "## 名詞解釋\n\n#### 冷啟動\n\n解釋\n\n#### SRE\n\n解釋\n\n正文裡的 [冷啟動](#冷啟動)\n"
+	res := render(t, src)
+
+	if len(res.TOC) != 1 || res.TOC[0].Text != "名詞解釋" {
+		t.Errorf("目錄應只有「名詞解釋」，實際 %+v", res.TOC)
+	}
+	mustContain(t, res.HTML, `<h4 id="冷啟動">冷啟動</h4>`)
+	mustContain(t, res.HTML, `<h4 id="sre">SRE</h4>`)
+	// 連結的中文會被百分比編碼，瀏覽器跳轉時會自己解碼，所以兩種寫法都算對。
+	raw := `href="#冷啟動"`
+	encoded := `href="#` + url.PathEscape("冷啟動") + `"`
+	if !strings.Contains(res.HTML, raw) && !strings.Contains(res.HTML, encoded) {
+		t.Errorf("正文的名詞連結應指向 #冷啟動（原樣或百分比編碼），實際：\n%s", res.HTML)
+	}
+	if n := strings.Count(res.HTML, `class="anchor"`); n != 1 {
+		t.Errorf("h4 不加 # 錨點，應該只有 h2 那 1 個，實際 %d 個", n)
+	}
+}
+
 // 整個標題都是標點時沒有任何字可以拿來當 id，要有備案，不能回空字串，
 // 而且兩個這樣的標題不能撞 id。
 func TestHeadingIDFallback(t *testing.T) {
@@ -319,5 +340,183 @@ func TestKeepsSafeContent(t *testing.T) {
 		"<table", "<th>", "<td>",
 	} {
 		mustContain(t, html, want)
+	}
+}
+
+// 任務清單 - [ ]：核取方塊要留下來，而且只能是唯讀（disabled）的 checkbox。
+func TestTaskList(t *testing.T) {
+	res := render(t, "- [ ] 待辦\n- [x] 完成\n")
+	mustContain(t, res.HTML, `<li><input disabled="" type="checkbox"> 待辦</li>`)
+	mustContain(t, res.HTML, `<li><input checked="" disabled="" type="checkbox"> 完成</li>`)
+}
+
+// 任務清單放行的是核取方塊，不是任意表單欄位：其他 type、事件屬性都不能留。
+func TestOnlyCheckboxInputsSurvive(t *testing.T) {
+	src := `<input type="text" name="a"> <input type="checkbox" checked onclick="x()">` + "\n"
+	html := render(t, src).HTML
+
+	mustNotContain(t, html, `type="text"`)
+	mustNotContain(t, html, `name=`)
+	mustNotContain(t, html, `onclick`)
+	mustContain(t, html, `<input type="checkbox" checked="">`)
+}
+
+// 原始 HTML 只放行 details、summary、kbd（與 details 的 open）；
+// 其他標籤與屬性照舊被濾掉，開了 WithUnsafe 也一樣。
+func TestRawHTMLAllowlist(t *testing.T) {
+	src := "<details>\n<summary>標題</summary>\n\n內容 **粗體**\n\n</details>\n\n" +
+		"按 <kbd>Ctrl</kbd> + <kbd>C</kbd>\n\n" +
+		`<details open><summary>展開的</summary>內容</details>` + "\n"
+	html := render(t, src).HTML
+
+	for _, want := range []string{
+		"<details>", "<summary>標題</summary>", "<strong>粗體</strong>",
+		"<kbd>Ctrl</kbd>", "<kbd>C</kbd>", `<details open="">`,
+	} {
+		mustContain(t, html, want)
+	}
+}
+
+func TestRawHTMLStillSanitized(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		bad  []string
+	}{
+		{"details 的事件屬性與 class", `<details onclick="x()" class="evil"><summary>s</summary>x</details>`, []string{"onclick", "evil"}},
+		{"kbd 的 style", `<kbd style="color:red" onmouseover="x()">k</kbd>`, []string{"style=", "onmouseover"}},
+		{"script", `<script>alert(1)</script>`, []string{"<script", "alert(1)"}},
+		{"img onerror", `<img src="x" onerror="alert(1)">`, []string{"onerror"}},
+		{"iframe", `<iframe src="https://evil.example"></iframe>`, []string{"<iframe"}},
+		{"form", `<form action="https://evil.example"><button>送出</button></form>`, []string{"<form", "<button", "evil.example"}},
+		{"javascript: 連結", `<a href="javascript:alert(1)">點</a>`, []string{"javascript:"}},
+		{"blockquote 任意 class", `<blockquote class="evil">x</blockquote>`, []string{"evil"}},
+		{"div 任意 class 與 role", `<div class="evil" role="button">x</div>`, []string{"evil", "role="}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			html := render(t, c.src).HTML
+			for _, bad := range c.bad {
+				mustNotContain(t, html, bad)
+			}
+		})
+	}
+}
+
+// 腳註：參照 <sup>、文末清單、回連結都要留下來，而且回連結是文字不是「↩」符號。
+func TestFootnotes(t *testing.T) {
+	src := "內文[^1] 再一次[^1]，另一個[^note]\n\n[^1]: 第一個註腳。\n[^note]: 第二個註腳。\n"
+	html := render(t, src).HTML
+
+	for _, want := range []string{
+		`<sup id="fnref:1">`, `href="#fn:1"`, `role="doc-noteref"`, `class="footnote-ref"`,
+		`<sup id="fnref1:1">`, // 同一個註腳被參照第二次
+		`<div class="footnotes" role="doc-endnotes">`,
+		`<li id="fn:1">`, `<li id="fn:2">`,
+		`href="#fnref:1"`, `class="footnote-backref"`, `role="doc-backlink"`,
+		"回到內文",
+	} {
+		mustContain(t, html, want)
+	}
+	mustNotContain(t, html, "↩")
+}
+
+func TestDefinitionList(t *testing.T) {
+	res := render(t, "名詞\n: 解釋一\n: 解釋二\n\nSRE\n: 網站可靠性工程師\n")
+	mustContain(t, res.HTML, "<dl>")
+	mustContain(t, res.HTML, "<dt>名詞</dt>")
+	mustContain(t, res.HTML, "<dd>解釋一</dd>")
+	mustContain(t, res.HTML, "<dd>解釋二</dd>")
+	mustContain(t, res.HTML, "<dt>SRE</dt>")
+}
+
+// 提示框：五種類型，標記字樣不能留在輸出裡（大小寫不拘）。
+func TestCallouts(t *testing.T) {
+	cases := []struct {
+		src       string
+		wantClass string
+		wantBody  string
+	}{
+		{"> [!NOTE]\n> 這是註記\n", "callout callout-note", "<p>這是註記</p>"},
+		{"> [!TIP]\n> 小技巧\n", "callout callout-tip", "<p>小技巧</p>"},
+		{"> [!IMPORTANT]\n> 很重要\n", "callout callout-important", "<p>很重要</p>"},
+		{"> [!WARNING]\n> 注意\n", "callout callout-warning", "<p>注意</p>"},
+		{"> [!CAUTION]\n> 危險\n", "callout callout-caution", "<p>危險</p>"},
+		{"> [!warning]\n> 小寫也算\n", "callout callout-warning", "<p>小寫也算</p>"},
+	}
+	for _, c := range cases {
+		t.Run(c.wantClass, func(t *testing.T) {
+			html := render(t, c.src).HTML
+			mustContain(t, html, `<blockquote class="`+c.wantClass+`">`)
+			mustContain(t, html, c.wantBody)
+			mustNotContain(t, html, "[!")
+		})
+	}
+}
+
+func TestCalloutKeepsFollowingLinesAndMarkup(t *testing.T) {
+	html := render(t, "> [!NOTE]\n> 第一行 **粗體**\n> 第二行\n>\n> 第二段\n").HTML
+
+	mustContain(t, html, `class="callout callout-note"`)
+	mustContain(t, html, "<strong>粗體</strong>")
+	mustContain(t, html, "第二行")
+	mustContain(t, html, "<p>第二段</p>")
+	mustNotContain(t, html, "[!NOTE]")
+}
+
+// 引言裡只有標記一行：不留下空的 <p></p>。
+func TestCalloutWithOnlyTheMarker(t *testing.T) {
+	html := render(t, "> [!TIP]\n").HTML
+	mustContain(t, html, `class="callout callout-tip"`)
+	mustNotContain(t, html, "<p></p>")
+	mustNotContain(t, html, "[!TIP]")
+}
+
+// 沒有標記、或標記不認得的引言，輸出跟以前完全一樣。
+func TestPlainBlockquoteUnchanged(t *testing.T) {
+	plain := render(t, "> 一般引言\n").HTML
+	mustContain(t, plain, "<blockquote>")
+	mustNotContain(t, plain, "callout")
+
+	unknown := render(t, "> [!FOO]\n> 不認識的類型\n").HTML
+	mustContain(t, unknown, "<blockquote>")
+	mustNotContain(t, unknown, "callout")
+	mustContain(t, unknown, "[!FOO]")
+
+	// 標記不在第一行，不算。
+	later := render(t, "> 先寫一行\n> [!NOTE]\n").HTML
+	mustNotContain(t, later, "callout")
+}
+
+// 程式碼裡的語法一律原樣顯示，不能被轉換：任務清單、<kbd>、提示框標記都一樣。
+func TestNewSyntaxIsNotConvertedInsideCode(t *testing.T) {
+	src := "```\n- [ ] 在程式碼裡\n<kbd>x</kbd>\n<details>d</details>\n> [!NOTE]\n[^1]: 註腳\n```\n\n" +
+		"行內 `<kbd>k</kbd>` 與 `- [ ] x`\n"
+	html := render(t, src).HTML
+
+	mustContain(t, html, "- [ ] 在程式碼裡")
+	mustContain(t, html, "&lt;kbd&gt;x&lt;/kbd&gt;")
+	mustContain(t, html, "&lt;details&gt;d&lt;/details&gt;")
+	mustContain(t, html, "&gt; [!NOTE]")
+	mustContain(t, html, "&lt;kbd&gt;k&lt;/kbd&gt;")
+	for _, bad := range []string{`type="checkbox"`, "<kbd>", "<details", "callout", "footnote"} {
+		mustNotContain(t, html, bad)
+	}
+}
+
+// 新語法不能影響目錄與閱讀時間：標題照樣只收 h2、h3；提示框的標記字樣、
+// 腳註的回連結文字都不算字數。
+func TestNewSyntaxDoesNotAffectTOCOrReadingTime(t *testing.T) {
+	src := "## 第一章\n\n> [!NOTE]\n> 註記\n\n### 小節\n\n文字[^1]\n\n#### 名詞\n\n- [ ] 待辦\n\n名詞\n: 解釋\n\n[^1]: 註腳\n"
+	toc := render(t, src).TOC
+
+	if len(toc) != 2 || toc[0].Text != "第一章" || toc[1].Text != "小節" {
+		t.Fatalf("目錄應只有「第一章」「小節」，實際 %+v", toc)
+	}
+
+	// 剛好 350 個中文字 = 1 分鐘。標記字樣 NOTE 若被算進字數，就會變成 2 分鐘。
+	body := strings.Repeat("字", 350)
+	if got := render(t, "> [!NOTE]\n> "+body+"\n").ReadingMin; got != 1 {
+		t.Errorf("350 字的提示框應是 1 分鐘（標記不算字數），實際 %d", got)
 	}
 }

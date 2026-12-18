@@ -17,7 +17,9 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	gmhtml "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 type Result struct {
@@ -34,12 +36,21 @@ type idGenerator struct {
 var md = goldmark.New(
 	goldmark.WithExtensions(
 		extension.GFM, // 表格、刪除線、任務清單
+		// 腳註 [^1]。預設的回連結是「↩」符號，換成文字，介面不放小圖示。
+		extension.NewFootnote(extension.WithFootnoteBacklinkHTML("回到內文")),
+		extension.DefinitionList, // 名詞 + 冒號開頭的解釋
 		highlighting.NewHighlighting(
 			highlighting.WithStyle("github"),
 			highlighting.WithFormatOptions(chromahtml.WithClasses(true)),
 		),
 	),
-	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
+	goldmark.WithParserOptions(
+		parser.WithAutoHeadingID(),
+		parser.WithASTTransformers(util.Prioritized(calloutTransformer{}, 100)), // > [!NOTE] 提示框
+	),
+	// 讓文章可以直接寫 <details>、<kbd>。放行與否不在這裡決定：
+	// 原始 HTML 之後一律經過 bluemonday，白名單以外的標籤與屬性都會被濾掉。
+	goldmark.WithRendererOptions(gmhtml.WithUnsafe()),
 )
 
 var policy = newPolicy()
@@ -51,8 +62,29 @@ func newPolicy() *bluemonday.Policy {
 	// 放行高亮與錨點需要的 class
 	p.AllowAttrs("class").OnElements("pre", "code", "span", "a")
 
-	// 放行中文標題 id
-	p.AllowAttrs("id").Matching(regexp.MustCompile(`^[\p{L}\p{N}\-_]+$`)).OnElements("h2", "h3")
+	// 放行中文標題 id。h4 也要：名詞解釋用 h4，正文用 [名詞](#id) 連過去，
+	// 但 h4 不進目錄（目錄只收 h2、h3），所以名詞才不會擠滿右側目錄。
+	p.AllowAttrs("id").Matching(regexp.MustCompile(`^[\p{L}\p{N}\-_]+$`)).OnElements("h2", "h3", "h4")
+
+	// 任務清單 - [ ]：只放行唯讀的核取方塊。type 只能是 checkbox，屬性只放 checked、disabled。
+	p.AllowAttrs("type").Matching(regexp.MustCompile(`^checkbox$`)).OnElements("input")
+	p.AllowAttrs("checked", "disabled").OnElements("input")
+
+	// 原始 HTML：只放行摺疊區塊與按鍵，其他標籤維持被濾掉。
+	p.AllowElements("details", "summary", "kbd")
+	p.AllowAttrs("open").Matching(regexp.MustCompile(`^(open)?$`)).OnElements("details")
+
+	// 腳註：參照是 <sup id="fnref:1"><a href="#fn:1" role="doc-noteref">，文末是
+	// <div class="footnotes" role="doc-endnotes"> 裡的清單。id 的全域規則本來就放行冒號。
+	p.AllowElements("sup")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^footnotes$`)).OnElements("div")
+	p.AllowAttrs("role").Matching(regexp.MustCompile(`^doc-endnotes$`)).OnElements("div")
+	p.AllowAttrs("role").Matching(regexp.MustCompile(`^doc-(noteref|backlink)$`)).OnElements("a")
+
+	// 定義列表 <dl><dt><dd>：UGCPolicy 已放行，不用另外加。
+
+	// 提示框：class 只能是 callout 加上五種類型之一，不能任意塞 class。
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^callout callout-(note|tip|important|warning|caution)$`)).OnElements("blockquote")
 
 	return p
 }
